@@ -47,6 +47,7 @@ Each game has its own build instructions and build directory.
 | [The Dallas Quest](games/dallas-quest/) | Offline HTML and browser |
 | [Mindshadow](games/mindshadow/) | Offline HTML and browser |
 | [Neuromancer](games/neuromancer/) | Native Vulkan and JavaScript preview |
+| [Riddle](games/riddle/) | Offline HTML adventure |
 
 The game builds have their own dependencies. Keep shared CMake files under
 `cmake/` and the engine under `engine/`. Each game reads `games/<name>/data/`.

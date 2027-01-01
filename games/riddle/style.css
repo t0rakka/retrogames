@@ -1,0 +1,441 @@
+:root {
+  color-scheme: dark;
+  --ink: #f7ecd5;
+  --gold: #ffca73;
+  --line: #34485a;
+  --blue: #9ab6c6;
+  --panel: #132335;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 29% 24%,#1b3346,transparent 65%),#0a1421;
+  color: var(--ink);
+  font: 16px/1.5 system-ui,sans-serif;
+  min-height: 100vh;
+}
+main {
+  width: min(1200px,94%);
+  margin: auto;
+  padding: clamp(16px,4vh,58px) 0;
+}
+header,
+nav,
+footer,
+aside,
+form,
+.eyebrow {
+  display: flex;
+  align-items: center;
+}
+header {
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.seal {
+  width: 53px;
+  color: var(--gold);
+}
+h1,
+h2,
+p,
+h3 {
+  margin: 0;
+}
+h1,
+h2 {
+  font-family: Georgia,serif;
+  line-height: 1.08;
+  letter-spacing: -.04em;
+}
+h1 {
+  font-size: clamp(36px,4vw,56px);
+}
+.subtitle {
+  font: italic 20px Georgia,serif;
+  color: #b8cbd3;
+  border-left: 1px solid #536474;
+  padding-left: 18px;
+  margin-left: 5px;
+}
+nav {
+  margin-left: auto;
+  gap: 8px;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #a6eafa;
+  outline-offset: 2px;
+}
+nav button,
+dialog button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 8px 14px;
+  color: #c5d5df;
+}
+button:enabled:hover {
+  color: white;
+  border-color: var(--gold);
+}
+.layout {
+  display: grid;
+  grid-template-columns: 58fr 42fr;
+  grid-template-rows: auto 178px;
+  gap: 16px;
+}
+.picture,
+article,
+aside,
+dialog,
+#menu {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.picture {
+  overflow: hidden;
+  position: relative;
+  aspect-ratio: 1.5;
+  border-color: #93816b;
+}
+#art {
+  position: absolute;
+  inset: 0;
+  background-size: 204% 204%;
+  image-rendering: pixelated;
+}
+/* Original 220 × 112 sprite at (920, 354) in the beach atlas, scaled like #art. */
+.bottle {
+  position: absolute;
+  left: 19.23%;
+  top: 69.48%;
+  width: 29.22%;
+  height: 22.31%;
+  background: url(data/art/bottle.png) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 6px 3px #15363999);
+}
+.bottle.uncorked {
+  clip-path: polygon(0 0, 81% 0, 87% 10%, 90% 22%, 91% 36%, 100% 40%, 100% 100%, 0 100%);
+}
+.bottle:hover {
+  filter: drop-shadow(0 0 5px var(--gold));
+}
+article {
+  grid-column: 2;
+  grid-row: 1/3;
+  min-height: 0;
+  padding: clamp(18px,2.4vw,36px);
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+.eyebrow,
+h3,
+footer {
+  font: bold 12px/1.4 system-ui,sans-serif;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+.eyebrow {
+  gap: 12px;
+  color: var(--gold);
+}
+.rule {
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+h2 {
+  font-size: clamp(31px,3vw,44px);
+}
+#log {
+  font: clamp(18px,1.52vw,22px)/1.52 Georgia,serif;
+  flex: 1 1 0;
+  height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #50687b transparent;
+  overflow-wrap: anywhere;
+  padding-right: 6px;
+}
+#log p {
+  margin-bottom: 13px;
+}
+#log .command {
+  font: 500 14px system-ui;
+  color: var(--blue);
+  margin-top: 24px;
+  margin-bottom: 5px;
+}
+.word {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #af834b;
+  text-decoration-style: dotted;
+}
+#here {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+h3 {
+  margin-bottom: 9px;
+}
+#bag,
+#items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  color: var(--blue);
+}
+.chip {
+  color: var(--gold);
+  background: #243344;
+  border: 1px solid #4d5360;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 15px;
+}
+.chip:after {
+  content: "⌄";
+  margin-left: 7px;
+  font-size: 13px;
+}
+.chip.choice:after {
+  content: none;
+  margin: 0;
+}
+article form {
+  padding: 7px 8px 7px 14px;
+  background: #0b1725;
+  border: 1px solid #536679;
+  border-radius: 9px;
+  gap: 10px;
+  color: var(--gold);
+}
+article form:focus-within {
+  border-color: var(--gold);
+}
+input {
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: none;
+  color: white;
+  padding: 6px 0;
+}
+input::placeholder {
+  color: #93aabc;
+}
+article form button {
+  background: var(--gold);
+  color: #152537;
+  font: bold 22px system-ui;
+  border-radius: 6px;
+  padding: 3px 11px;
+}
+article form button:hover:enabled {
+  color: black;
+  background: #ffe4b2;
+}
+aside {
+  padding: 12px 22px;
+  gap: 22px;
+}
+aside section {
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+  flex: 1;
+  max-height: 100%;
+  overflow: auto;
+}
+#compass {
+  position: relative;
+  display: grid;
+  grid-template: repeat(3,44px)/repeat(3,44px) 62px;
+  align-items: center;
+  justify-items: center;
+  flex: none;
+}
+#compass svg {
+  width: 132px;
+  position: absolute;
+  left: 0;
+  fill: none;
+  stroke: currentColor;
+  color: #849598;
+  pointer-events: none;
+}
+#compass button {
+  position: relative;
+  border-radius: 50%;
+  width: 35px;
+  height: 35px;
+  font: bold 15px system-ui;
+  color: #162539;
+  background: var(--gold);
+  box-shadow: 0 0 18px #ffa92736;
+}
+#compass button:nth-last-child(-n+2) {
+  border-radius: 7px;
+  width: 50px;
+  justify-self: end;
+  font-size: 13px;
+}
+#compass button:disabled {
+  background: #152638;
+  color: #718699;
+  box-shadow: none;
+  border: 1px solid var(--line);
+  cursor: default;
+}
+#compass button:enabled:hover {
+  background: #ffedc5;
+}
+#compass button.blocked {
+  background: #263443;
+  color: var(--gold);
+  border: 1px dashed currentColor;
+}
+footer {
+  justify-content: space-between;
+  margin-top: 14px;
+  letter-spacing: .055em;
+  font-weight: 500;
+  text-transform: none;
+  font-size: 13px;
+}
+#menu,
+dialog {
+  color: var(--ink);
+  padding: 10px;
+  box-shadow: 0 10px 40px #0009;
+  border-color: #74878c;
+}
+#menu {
+  margin: 0;
+  inset: auto;
+  position: fixed;
+  min-width: 156px;
+}
+#menu button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 7px 15px;
+  text-transform: capitalize;
+  border-radius: 6px;
+}
+#menu button:hover,
+#menu button:focus-visible {
+  background: #33475b;
+  color: var(--gold);
+}
+dialog {
+  padding: 28px;
+}
+dialog p {
+  margin: 18px 0;
+}
+dialog form {
+  gap: 10px;
+}
+dialog::backdrop {
+  background: #040916c4;
+}
+@media (max-width:900px) {
+  .layout {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 230px;
+  }
+  aside {
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+  aside section {
+    border: none;
+    padding: 0;
+    width: 100%;
+  }
+  .subtitle {
+    display: none;
+  }
+}
+@media (max-width:720px) {
+  main {
+    max-width: 560px;
+    padding: 12px 0;
+  }
+  .layout {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  header {
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+  .seal {
+    width: 38px;
+  }
+  nav button {
+    padding: 6px 9px;
+  }
+  article {
+    gap: 10px;
+    padding: 15px;
+  }
+  #log {
+    height: clamp(138px,23vh,225px);
+    flex: auto;
+  }
+  aside {
+    flex-direction: row;
+    height: 156px;
+  }
+  aside section {
+    padding-left: 8px;
+  }
+  #here {
+    padding-top: 10px;
+  }
+  .chip {
+    font-size: 14px;
+    padding: 5px 7px;
+  }
+}
+#chart {
+  width: min(94vw,630px);
+  padding: 16px;
+}
+#chart img {
+  display: block;
+  width: 100%;
+  border-radius: 5px;
+}
+#chart p {
+  font: 18px/1.45 Georgia,serif;
+}
+#chart button {
+  margin-left: auto;
+  color: var(--gold);
+}
