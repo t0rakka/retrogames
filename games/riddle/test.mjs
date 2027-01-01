@@ -30,13 +30,15 @@ function at(room) {
 
 assert.equal(Object.keys(rooms).length, 20);
 for (let i = 0; i < Object.keys(rooms).length / 4; i++) {
-  const png = readFileSync(new URL("data/art/" + i + ".png", import.meta.url));
-  assert.equal(png.readUInt32BE(16), 1536);
-  assert.equal(png.readUInt32BE(20), 1024);
+  const jpg = readFileSync(new URL("data/art/" + i + ".jpg", import.meta.url));
+  assert.equal(jpg.readUInt16BE(0), 0xffd8, "Missing JPEG start marker on sheet " + i);
+  assert.equal(jpg.readUInt16BE(jpg.length - 2), 0xffd9, "Truncated JPEG sheet " + i);
 }
 const sprite = readFileSync(new URL("data/art/bottle.png", import.meta.url));
-assert.equal(sprite.readUInt32BE(16), 220);
-assert.equal(sprite.readUInt32BE(20), 112);
+assert.equal(sprite.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+assert.equal(sprite.readUInt32BE(16), 154);
+assert.equal(sprite.readUInt32BE(20), 81);
+assert.equal(sprite[25], 6, "Bottle must be an RGBA PNG");
 const unprepared = new Game();
 for (const cmd of ["d", "e", "s", "s", "w", "n", "take lantern", "light lantern"]) unprepared.command(cmd);
 assert.equal(unprepared.state.lit, false);

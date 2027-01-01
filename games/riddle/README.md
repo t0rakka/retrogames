@@ -4,7 +4,8 @@ On your eleventh birthday, a gull wakes you up. Down on Bottle Beach, the tide
 has left a message that took a very long time to arrive.
 
 Open [index.html](index.html) directly in a modern browser. No build or server
-is needed. The five illustration sheets live in `data/art/`. On another
+is needed. The five JPEG illustration sheets (`0.jpg` through `4.jpg`) and the transparent
+`bottle.png` sprite live in `data/art/`. On another
 checkout, fetch them with `zippy pull --game riddle` after the assets have
 been published to your [configured store](../../README.md#get-game-data).
 

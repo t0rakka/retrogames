@@ -80,7 +80,7 @@ function render() {
   bottle.classList.toggle("uncorked", s.open.includes("bottle"));
   const index = Object.keys(rooms).indexOf(s.room);
   const title = rooms[s.room][0];
-  $("#art").style.backgroundImage = "url(data/art/" + Math.floor(index / 4) + ".png)";
+  $("#art").style.backgroundImage = "url(data/art/" + Math.floor(index / 4) + ".jpg)";
   $("#art").style.backgroundPosition = (index % 2 ? 99 : 1) + "% " + (index % 4 >= 2 ? 99 : 1) + "%";
   $("#art").setAttribute("aria-label", title);
   $("#number").textContent = s.ending ? "The end" : "Location " + String(index + 1).padStart(2, "0");
