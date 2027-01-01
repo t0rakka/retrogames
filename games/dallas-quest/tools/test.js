@@ -68,6 +68,19 @@ for(const y of [47,71]) {
 turn(room,'TAKE BUGLE');
 assert.deepEqual(objects(room),[0]);
 assert.equal(enhanced(frame(room),atlas,brass).rgba[4*(71*256+10)],1);
+// The last painted row of each portrait must meet the bottom of the scene.
+for(const [location,id,mask,x,lastRow] of [[8,13,62,175,66],[11,14,254,28,65]]) {
+    const scene=start();
+    scene.picture=PICTURES[location-1];
+    scene.m[0x890]=location;
+    scene.m[0xd015]=mask;
+    assert.deepEqual(objects(scene),[id]);
+    const src=(Math.floor(id/5)*80+lastRow)*400+(id%5)*80+40;
+    sheet.data.set([200,200,200,255],4*src);
+    assert.equal(enhanced(frame(scene),atlas,sheet).rgba[4*(95*256+x)],200);
+    scene.m[0xd015]=0;
+    assert.deepEqual(objects(scene),[]);
+}
 const desk=start();
 turn(desk,'N');
 assert.deepEqual(objects(desk),[]);

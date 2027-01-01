@@ -90,10 +90,12 @@ function roomObjects(m,tile) {
             add(2,42,79,2); // sunglasses
             add(8,215,73,12); // cat
             break;
-        case 8: add(13,175,44,62); break; // Lucy
+        // Lucy and Ray are waist-up portraits ending at tile rows 66 and 65.
+        // Align that edge with the last scanline of the scene.
+        case 8: add(13,175,69,62); break; // Lucy
         case 9: add(9,201,30,2); break; // owl
         case 10: case 42: add(6,206,31,2); break; // shovel
-        case 11: add(14,28,69,254); break; // Ray
+        case 11: add(14,28,70,254); break; // Ray
         case 16:
             // These two are written directly into bitmap RAM by $2B32/$2B1D.
             if((m[0x81c]&127)===16 || (m[0x81d]&127)===16) add(11,99,15);
