@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kammottava RÖYHTÄISIJÄ!</title>
+    <link rel="stylesheet" href="style.css">
+    <script defer src="game.js"></script>
+    <script defer src="ui.js?v=saab-900"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><span>Kammottava</span><strong>RÖYHTÄISIJÄ!</strong></h1>
+        <nav>
+<button id="fi" aria-label="Suomi" title="Suomi"><svg viewBox="0 0 36 22"><rect width="36" height="22" fill="white"/><path d="M13 0V22M0 11H36" stroke="#003580" stroke-width="6"/></svg></button>
+<button id="en" aria-label="English" title="English"><svg viewBox="0 0 36 22"><rect width="36" height="22" fill="#163875"/><path d="M0 0L36 22M0 22L36 0" stroke="white" stroke-width="5"/><path d="M0 0L36 22M0 22L36 0" stroke="#cf1635" stroke-width="2"/><path d="M18 0V22M0 11H36" stroke="white" stroke-width="8"/><path d="M18 0V22M0 11H36" stroke="#cf1635" stroke-width="4"/></svg></button>
+<button id="sound"><svg viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8H6L12 3V19L6 14H2Z"/><path id="waves" d="M16 7Q20 11 16 15M20 3Q28 11 20 19"/><path id="mute" d="M16 7L24 15M16 15L24 7"/></svg></button>
+<button id="help">?</button><button id="restart">↻</button>
+        </nav>
+      </header>
+      <div class="layout">
+        <section id="scene">
+          <img id="picture" alt="">
+          <svg id="pit" viewBox="0 0 756 504" aria-hidden="true" hidden>
+            <path id="bound"
+              d="M338 407Q420 422 502 408M335 412Q420 428 505 413M334 420L499 404M342 402L505 420" fill="none"
+              stroke="#ad8054" stroke-width="4" />
+            <use href="#bound" stroke="#dfb370" stroke-dasharray="2 4" opacity=".6"
+              transform="translate(0 -1)" />
+          </svg>
+          <div id="screen" hidden>⚽<br>0 – 3</div>
+          <div id="hotspots"></div>
+        </section>
+        <article>
+          <div class="kicker"><i></i><span id="status"></span></div>
+          <h2></h2>
+          <div id="story" aria-live="polite">
+            <p id="description"></p>
+            <p id="reply"></p>
+          </div>
+          <div id="near">
+            <h3></h3>
+            <div id="objects"></div>
+          </div>
+          <form
+            id="commands"><label for="command">›</label><input id="command" autocomplete="off" maxlength="140" spellcheck="false"><button>↵</button></form>
+          <button id="again" hidden></button>
+        </article>
+        <aside>
+          <div id="compass">
+            <svg viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="44" />
+              <circle cx="50" cy="50" r="38" stroke-dasharray="1 5" />
+              <path d="M50 24L56 44 76 50 56 56 50 76 44 56 24 50 44 44Z" />
+              <path fill="currentColor" d="M50 24V50L44 44ZM76 50H50L56 44ZM50 76V50L56 56ZM24 50H50L44 56Z" />
+            </svg>
+          </div>
+          <section>
+            <h3></h3>
+            <div id="bag"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <div id="menu" popover></div>
+    <dialog>
+      <h2></h2>
+      <form method="dialog"><button value="cancel"></button><button value="restart"></button></form>
+    </dialog>
+  </body>
+</html>

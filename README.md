@@ -45,6 +45,7 @@ Each game has its own build instructions and build directory.
 | [Borrowed Time](games/borrowed-time/) | Offline HTML and browser |
 | [Commando](games/commando/) | Native Vulkan and [WebGPU](games/commando/web/) |
 | [The Dallas Quest](games/dallas-quest/) | Offline HTML and browser |
+| [Kammottava RÖYHTÄISIJÄ!](games/kammottava-royhtaisija/) | Offline HTML adventure in Finnish and English |
 | [Mindshadow](games/mindshadow/) | Offline HTML and browser |
 | [Neuromancer](games/neuromancer/) | Native Vulkan and JavaScript preview |
 | [Riddle](games/riddle/) | Offline HTML adventure |
