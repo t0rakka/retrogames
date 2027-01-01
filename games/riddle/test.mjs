@@ -29,15 +29,21 @@ function at(room) {
 }
 
 assert.equal(Object.keys(rooms).length, 20);
-for (let i = 0; i < Object.keys(rooms).length / 4; i++) {
-  const jpg = readFileSync(new URL("data/art/" + i + ".jpg", import.meta.url));
-  assert.equal(jpg.readUInt16BE(0), 0xffd8, "Missing JPEG start marker on sheet " + i);
-  assert.equal(jpg.readUInt16BE(jpg.length - 2), 0xffd9, "Truncated JPEG sheet " + i);
+for (const i of [0, 1, 2, 3, 4, "vault"]) {
+  const sheet = readFileSync(new URL("data/" + i + ".png", import.meta.url));
+  assert.equal(sheet.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "Invalid PNG sheet " + i);
+  assert.equal(sheet.subarray(-8, -4).toString("ascii"), "IEND", "Truncated PNG sheet " + i);
+  const width = sheet.readUInt32BE(16), height = sheet.readUInt32BE(20);
+  if (i === "vault") {
+    assert.deepEqual([width, height], [384, 282], "Expected the open chest and sprite strip");
+  } else {
+    assert.equal(width * 2, height * 3, "Expected a 3:2 sheet " + i);
+  }
 }
-const sprite = readFileSync(new URL("data/art/bottle.png", import.meta.url));
+const sprite = readFileSync(new URL("data/bottle.png", import.meta.url));
 assert.equal(sprite.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-assert.equal(sprite.readUInt32BE(16), 154);
-assert.equal(sprite.readUInt32BE(20), 81);
+assert.equal(sprite.readUInt32BE(16), 220);
+assert.equal(sprite.readUInt32BE(20), 112);
 assert.equal(sprite[25], 6, "Bottle must be an RGBA PNG");
 const unprepared = new Game();
 for (const cmd of ["d", "e", "s", "s", "w", "n", "take lantern", "light lantern"]) unprepared.command(cmd);
@@ -93,7 +99,19 @@ at("whale");
 play("turn dial to west; e; take chest; drop key; open chest");
 assert.ok(!game.visible("gold"));
 assert.ok(!game.has("chest"));
-play("take key; unlock chest with key; read letter; close chest; open chest; take gold");
+play("take key; unlock chest with key; read letter");
+reload();
+assert.ok(game.state.open.includes("chest"));
+assert.ok(game.visible("gold") && game.visible("letter"));
+const letterFirst = new Game(structuredClone(game.state));
+letterFirst.command("take letter");
+assert.ok(letterFirst.has("letter") && letterFirst.state.places.gold === "chest");
+letterFirst.command("take gold");
+assert.match(letterFirst.describe("chest"), /empty/);
+play("close chest");
+assert.ok(!game.visible("gold") && !game.visible("letter"));
+play("open chest; take gold");
+assert.equal(game.state.places.letter, "chest");
 assert.ok(game.has("gold"));
 reload();
 play("w; s; d; e; s; w; s; w; n; n; w; talk to family; report gold");

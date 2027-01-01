@@ -72,6 +72,12 @@ const compass = directions.map((dir, i) => {
 });
 const bottle = item("bottle", "", "bottle");
 bottle.setAttribute("aria-label", objects.bottle.name);
+const chestItems = ["gold", "letter"].map((id) => {
+  const sprite = item(id, "", "chest-item " + id);
+  sprite.setAttribute("aria-label", objects[id].name);
+  $(".picture").append(sprite);
+  return { id, sprite };
+});
 $(".picture").append(bottle);
 
 function render() {
@@ -80,9 +86,18 @@ function render() {
   bottle.classList.toggle("uncorked", s.open.includes("bottle"));
   const index = Object.keys(rooms).indexOf(s.room);
   const title = rooms[s.room][0];
-  $("#art").style.backgroundImage = "url(data/art/" + Math.floor(index / 4) + ".jpg)";
-  $("#art").style.backgroundPosition = (index % 2 ? 99 : 1) + "% " + (index % 4 >= 2 ? 99 : 1) + "%";
-  $("#art").setAttribute("aria-label", title);
+  const art = $("#art");
+  const vault = s.room === "vault";
+  const open = vault && s.open.includes("chest");
+  for (const { id, sprite } of chestItems) {
+    sprite.hidden = !open || s.places[id] !== "chest";
+  }
+  art.classList.toggle("vault", vault);
+  art.classList.toggle("chest-open", open);
+  art.style.backgroundImage = open ? "" : "url(data/" + Math.floor(index / 4) + ".png)";
+  art.style.backgroundPosition = vault ? "" :
+    (index % 2 ? 99 : 1) + "% " + (index % 4 >= 2 ? 99 : 1) + "%";
+  art.setAttribute("aria-label", vault ? title + ". " + game.describe("chest") : title);
   $("#number").textContent = s.ending ? "The end" : "Location " + String(index + 1).padStart(2, "0");
   $("#title").textContent = title;
   $("#visited").textContent = s.seen.length + " of " + Object.keys(rooms).length + " places explored";

@@ -119,6 +119,40 @@ dialog,
   background-size: 204% 204%;
   image-rendering: pixelated;
 }
+#art.vault {
+  background-size: 200% 200%;
+  background-position: left bottom;
+}
+/* The top 384 × 256 pixels show the open chest. Sprites occupy the bottom corners. */
+#art.chest-open {
+  background: url(data/vault.png) left top / 100% calc(100% * 282 / 256) no-repeat;
+}
+.chest-item {
+  position: absolute;
+  image-rendering: pixelated;
+  left: calc(100% * var(--x) / 384);
+  top: calc(100% * var(--y) / 256);
+  width: calc(100% * var(--w) / 384);
+  height: calc(100% * var(--h) / 256);
+  background: url(data/vault.png) left bottom no-repeat;
+  background-size: calc(100% * 384 / var(--w)) calc(100% * 282 / var(--h));
+}
+.chest-item.gold {
+  --x: 130;
+  --y: 112;
+  --w: 73;
+  --h: 21;
+}
+.chest-item.letter {
+  --x: 203;
+  --y: 108;
+  --w: 49;
+  --h: 26;
+  background-position: right bottom;
+}
+.chest-item:hover {
+  filter: brightness(1.15);
+}
 /* Original 220 × 112 sprite at (920, 354) in the beach atlas, scaled like #art. */
 .bottle {
   position: absolute;
@@ -126,7 +160,7 @@ dialog,
   top: 69.48%;
   width: 29.22%;
   height: 22.31%;
-  background: url(data/art/bottle.png) center / 100% 100% no-repeat;
+  background: url(data/bottle.png) center / 100% 100% no-repeat;
   image-rendering: pixelated;
   filter: drop-shadow(2px 6px 3px #15363999);
 }
