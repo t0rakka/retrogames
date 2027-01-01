@@ -43,6 +43,10 @@ class Game extends CPU {
     caller(depth=0) {
         return this.m[257+this.s+depth] | this.m[258+this.s+depth]<<8;
     }
+    // Only the end-of-quest call to the shared yes/no routine offers a retry.
+    get canRetry() {
+        return this.prompt==='line' && this.caller(6)===0x44a9 && this.caller(8)===0x4155;
+    }
     command(line) {
         this.text='';
         if (this.prompt==='return') this.keys.push(13);

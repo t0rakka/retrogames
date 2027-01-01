@@ -71,43 +71,43 @@ function roomObjects(m,tile) {
     switch(tile+1) {
         case 1: case 41:
             add(0,47,39,12); // rifle
-            add(1,222,79,2); // bugle
+            add(1,10,59,2); // bugle, bell resting on the table at y=71
             break;
-        case 2: add(3,125,51,2); break; // envelope
-        case 3: add(4,148,55,2); break; // apples
+        case 2: add(3,144,50,2); break; // envelope
+        case 3: add(4,146,56,2); break; // apples
         case 4:
-            add(20,225,78,4); // drawer
-            add(5,224,69,2); // pouch
+            add(20,213,74,4); // drawer
+            add(5,213,69,2); // pouch
             break;
         case 5:
-            add(7,219,78,2); // tombstone
+            add(7,199,76,2); // tombstone
             for(let i=0;i<5;i++) {
                 const charging=m[0xd01d]&(8<<i);
                 add(charging ? 24 : 22,27+i*50,(charging ? 69 : 54)+(i%2)*3,8<<i);
             }
             break;
         case 7:
-            add(2,41,83,2); // sunglasses
+            add(2,42,79,2); // sunglasses
             add(8,215,73,12); // cat
             break;
-        case 8: add(13,194,69,62); break; // Lucy
+        case 8: add(13,175,44,62); break; // Lucy
         case 9: add(9,201,30,2); break; // owl
-        case 10: case 42: add(6,215,47,2); break; // shovel
-        case 11: add(14,32,69,254); break; // Ray
+        case 10: case 42: add(6,206,31,2); break; // shovel
+        case 11: add(14,28,69,254); break; // Ray
         case 16:
             // These two are written directly into bitmap RAM by $2B32/$2B1D.
             if((m[0x81c]&127)===16 || (m[0x81d]&127)===16) add(11,99,15);
             if((m[0x81d]&127)===16) add(12,134,30);
-            add(10,218,35,30); // parrot
+            add(10,219,26,30); // parrot
             break;
         case 24:
             add(15,35,35,6); // mirror
-            add(16,102,79,8); // trapdoor and ladder
+            add(16,96,79,8); // trapdoor and ladder
             if(m[0x828]) add(enabled&96 ? 17 : 23,86,33);
-            add(18,86,40,16); // flashlight
+            add(18,86,55,16); // flashlight
             break;
         case 45:
-            add(19,111,25,2); // ring
+            add(19,114,21,2); // ring in the statue’s left-hand eye socket
             if((m[0x838]&127)===34) add(21,131,84);
             break;
     }
@@ -116,10 +116,16 @@ function roomObjects(m,tile) {
 
 function overlayObjects(rgba,objects,sheet) {
     for(const [id,x,y] of objects) {
-        const left=x-40, top=y-40, sx=id%5*80, sy=Math.floor(id/5)*80;
-        for(let dy=Math.max(top,0);dy<Math.min(top+80,96);dy++) {
-            for(let dx=Math.max(left,0);dx<Math.min(left+80,256);dx++) {
-                const src=4*((sy+dy-top)*sheet.width+sx+dx-left);
+        // The atlas bugle faces left. Stand it bell-down beside the vase,
+        // fitting its 35 x 21 painted pixels into a 15 x 25 footprint.
+        const bugle=id===1;
+        const w=bugle ? 15 : 80, h=bugle ? 25 : 80;
+        const left=x-(w>>1), top=y-(h>>1), sx=id%5*80, sy=Math.floor(id/5)*80;
+        for(let dy=Math.max(top,0);dy<Math.min(top+h,96);dy++) {
+            for(let dx=Math.max(left,0);dx<Math.min(left+w,256);dx++) {
+                const u=bugle ? 56-Math.floor((dy-top+.5)*35/h) : dx-left;
+                const v=bugle ? 29+Math.floor((dx-left+.5)*21/w) : dy-top;
+                const src=4*((sy+v)*sheet.width+sx+u);
                 const alpha=sheet.data[src+3]/255;
                 if(!alpha) continue;
                 const dst=4*(dy*256+dx);
@@ -146,6 +152,11 @@ function enhanced(image,atlas,sheet) {
             for(let c=0;c<3;c++) rgba[i+c]*=image.light[c];
     }
     if(sheet) overlayObjects(rgba,objects,sheet);
+    // Keep the remastered backgrounds and sprites on the same palette.
+    for(let i=0;i<rgba.length;i+=4) {
+        const luma=.2126*rgba[i]+.7152*rgba[i+1]+.0722*rgba[i+2];
+        for(let c=0;c<3;c++) rgba[i+c]+=.45*(luma-rgba[i+c]);
+    }
     return {...image,rgba};
 }
 

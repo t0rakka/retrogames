@@ -33,6 +33,8 @@ canvas{display:block;image-rendering:pixelated}
 #log p{margin:0 0 1em}
 #log .cmd{color:var(--gold);font-weight:600;margin-bottom:.3em}
 #log .slots{font:15px/1.4 monospace}
+#choices{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+#choices p{margin:0 0 12px}
 form{margin-top:16px;flex-wrap:nowrap}
 input{flex:1;min-width:0;font-size:16px}
 .actions{margin-top:20px;justify-content:center}
@@ -76,6 +78,14 @@ input{flex:1;min-width:0;font-size:16px}
 <section id="play" hidden>
 <div id="log" role="log" aria-label="Adventure transcript" tabindex="0"></div>
 <form><input aria-label="Command" placeholder="Enter a command" autocomplete="off" spellcheck="false"><button class="primary" id="send">Enter</button></form>
+<div id="choices" hidden>
+<p id="warning">Restart the adventure? Unsaved progress will be lost.</p>
+<nav>
+<button class="primary" id="again">Try again ↵</button>
+<button id="restore">Load game</button>
+<button id="cancel">Keep playing</button>
+</nav>
+</div>
 </section>
 </article>
 <p id="status" role="status"></p>

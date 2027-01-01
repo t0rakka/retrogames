@@ -56,6 +56,18 @@ assert.match(turn(g,'TAKE RIFLE'),/YOU SEE\nBUGLE/);
 assert.notDeepEqual(frame(g).pixels,before);
 assert.deepEqual(objects(g),[1]);
 assert.notDeepEqual(enhanced(frame(g),atlas,sheet).rgba,live);
+// Endpoints of the horizontal bugle become its base and mouthpiece.
+const brass={width:400,data:new Uint8Array(400*80*4)};
+for(const x of [22,56]) brass.data.set([200,100,0,255],4*(39*400+80+x));
+const room=start();
+const scene=enhanced(frame(room),atlas,brass).rgba;
+for(const y of [47,71]) {
+    const pos=4*(y*256+10);
+    assert.deepEqual([...scene.slice(pos,pos+3)],[161,106,51]);
+}
+turn(room,'TAKE BUGLE');
+assert.deepEqual(objects(room),[0]);
+assert.equal(enhanced(frame(room),atlas,brass).rgba[4*(71*256+10)],1);
 const desk=start();
 turn(desk,'N');
 assert.deepEqual(objects(desk),[]);
@@ -68,6 +80,13 @@ for(const cmd of ['W','LOOK','LOOK']) turn(storm,cmd);
 assert.deepEqual(objects(storm),Array(5).fill(22));
 turn(storm,'LOOK');
 assert.deepEqual(objects(storm),Array(5).fill(24));
+assert.equal(storm.canRetry,false);
+assert.match(turn(storm,'LOOK'),/TRAMPLED/);
+assert.equal(storm.canRetry,true);
+assert.match(turn(storm,'Y'),/LIVING ROOM/);
+assert.equal(storm.canRetry,false);
+turn(storm,'QUIT');
+assert.equal(storm.canRetry,false);
 assert.match(turn(g,'N'),/DEN\./);
 assert.match(turn(g,'LOAD'),/WHICH GAME/);
 assert.match(g.command('1'),/empty/);

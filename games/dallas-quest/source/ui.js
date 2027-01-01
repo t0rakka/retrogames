@@ -90,11 +90,11 @@ function prose(text) {
 }
 function advance(line) {
     error('');
-    const was=game.prompt;
+    const was=game.prompt, retrying=game.canRetry;
     if(was) {
         const warning=game.command(line);
         if(warning) return error(warning);
-        if(was!=='return') append('› '+line.toUpperCase(),'cmd');
+        if(was!=='return' && !retrying) append('› '+line.toUpperCase(),'cmd');
     }
     input.value='';
     if(!game.run(100000000)) throw Error('Game did not reach a prompt');
@@ -115,6 +115,7 @@ function advance(line) {
     if(game.prompt!=='slot') {
         text=prose(text.replace(/^ +/gm,'').replace(/\n?WELL\?$/,'').trim());
     }
+    if(game.canRetry) text=text.replace(/\s*CARE TO (?:TO )?TRY AGAIN\?$/,'');
     if(text) append(text,game.prompt==='slot' ? 'slots' : '');
     log.scrollTop=log.scrollHeight;
     const more=game.prompt==='return';
@@ -127,6 +128,7 @@ function advance(line) {
         button.disabled=game.prompt!=='line' || game.caller(4)!==0x1d90 || game.caller(6)===0x44a9 ||
             (dir!==undefined && !game.m[0x6241+4*game.m[0x890]+dir]);
     }
+    if(game.canRetry) return showChoices();
     if(matchMedia('(pointer:fine)').matches) (more ? $('#send') : input).focus({preventScroll:true});
 }
 function submit(line) {
@@ -136,9 +138,11 @@ function submit(line) {
 }
 $('#start').onclick=()=>{
     stopTheme();
+    const saves=game?.disk.subarray(SAVES,SAVES+2560);
     game=new Game();
     game.skipMusic=true;
-    try {
+    if(saves) game.disk.set(saves,SAVES);
+    else try {
         const data=atob(localStorage.getItem(storageKey)||'');
         if(data.length===2560) game.disk.set(Uint8Array.from(data,c=>c.charCodeAt(0)),SAVES);
     } catch { /* The in-memory drive also works without storage. */ }
@@ -149,13 +153,52 @@ $('#start').onclick=()=>{
     submit();
     game.skipMusic=false;
 };
-$('#restart').onclick=()=>{
-    if(confirm('Restart the adventure? Unsaved progress will be lost.')) $('#start').click();
+function showChoices(open=true) {
+    const retry=game.canRetry;
+    $('#choices').hidden=!open;
+    $('form').hidden=$('.actions').hidden=$('#restart').hidden=open;
+    $('#warning').hidden=retry;
+    $('#again').textContent=retry ? 'Try again ↵' : 'Restart';
+    $('#cancel').textContent=retry ? 'End game' : 'Keep playing';
+    $('#restore').hidden=!retry || !game.disk.subarray(SAVES,SAVES+9*256).some(Boolean);
+    if(open) $(retry ? '#again' : '#cancel').focus();
+    else (input.hidden ? $('#send') : input).focus();
+}
+function retryGame() {
+    showChoices(false);
+    log.replaceChildren();
+    submit('Y');
+}
+$('#restart').onclick=()=>showChoices();
+$('#again').onclick=()=>{
+    if(game.canRetry) return retryGame();
+    showChoices(false);
+    $('#start').click();
+};
+$('#restore').onclick=()=>{
+    retryGame();
+    submit('LOAD');
+};
+$('#cancel').onclick=()=>{
+    showChoices(false);
+    if(game.canRetry) submit('N');
 };
 $('form').onsubmit=e=>{ e.preventDefault(); submit(input.value.trim()); };
 for(const button of document.querySelectorAll('[data-go]')) button.onclick=()=>submit(button.dataset.go);
 window.addEventListener('keydown',e=>{
-    if(e.altKey || e.ctrlKey || e.metaKey || e.target.matches('button,select')) return;
+    if(e.altKey || e.ctrlKey || e.metaKey) return;
+    if(!$('#choices').hidden) {
+        if(e.target.matches('select')) return;
+        const key=e.key.toLowerCase();
+        if(!game.canRetry && key==='escape') $('#cancel').click();
+        else if(game.canRetry && key==='y') $('#again').click();
+        else if(game.canRetry && key==='n') $('#cancel').click();
+        else if(game.canRetry && key==='enter' && !e.target.matches('button')) $('#again').click();
+        else return;
+        e.preventDefault();
+        return;
+    }
+    if(e.target.matches('button,select')) return;
     if(!game && e.key==='Enter') { e.preventDefault(); $('#start').click(); }
     else if(game && game.prompt==='return' && e.key==='Enter') { e.preventDefault(); submit(''); }
 });
