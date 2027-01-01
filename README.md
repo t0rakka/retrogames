@@ -1,33 +1,176 @@
 # Retro Games
 
-Git holds the game code, shared [engine](engine/), build files and tools.
-A separate directory on a mounted share holds the game data. Each checkout
-has a local working copy of the assets, so builds and play work offline.
+Git stores the game code, shared [engine](engine/), build files and tools.
+**Zippy** manages the large files in `games/<game>/data/`. Each checkout
+has a local copy, so you can build and play offline after the first download.
+
+[Install Zippy](#workstation-setup) · [Get game data](#get-game-data) ·
+[Build a game](#building-games) · [Edit assets](#editing-assets) ·
+[Share an HBS package](#sharing-selected-edits) · [Recover files](#history-and-pruning)
 
 ## Workstation setup
 
-Clone the source repository and run these commands from its root. The data
-tool needs only Python 3.9 or newer. On Windows use `py -3` in place of
-`python3` and a path such as `"\\nas\games\retrogames-data"`.
+Clone this repository and open a terminal in its root directory, where
+`zippy`, `zippy.cmd` and `tools/data.py` live. Choose your platform below.
+
+* **Python 3.9 or newer** is enough for normal work with a mounted NAS.
+  Zippy uses the standard library. There is no pip install step.
+* **HBS packages** require Mango's command-line tools. Install them if you
+  receive assets as a file or want to send a package to someone else.
+* You can use the launcher in the checkout directly or install it on your
+  user PATH to run `zippy` from any directory inside a trusted checkout.
+  The launcher finds the current checkout's `tools/data.py`.
+
+### Linux
+
+Install Python 3 with your distribution's package manager if needed
+(`sudo apt install python3` on Debian or Ubuntu, `sudo pacman -S python` on Arch).
+Check Python and run the local launcher.
 
 ```sh
-python3 tools/data.py config /mnt/nas/retrogames-data
-python3 tools/data.py pull
-python3 tools/data.py verify
+python3 --version
+./zippy --help
 ```
 
-The first command remembers an absolute path in the ignored file
-`.tools-data`. Alternatively set `RETROGAMES_DATA` once in your environment.
-The command-line override `--store PATH` before the command takes precedence
-over the environment, which takes precedence over the saved path.
-
-Without NAS access, obtain a data ZIP and run the following command instead.
-The tool checks all entries against the embedded SHA-256 index before writing.
-Use an archive from a trusted source.
+To install the command for your user account, run these commands from the
+repository root.
 
 ```sh
-python3 tools/data.py restore ../retrogames-data.zip
+mkdir -p "$HOME/.local/bin"
+install -m 755 zippy "$HOME/.local/bin/zippy"
+export PATH="$HOME/.local/bin:$PATH"
+zippy --help
 ```
+
+If the directory is missing from PATH in new terminals, put the `export`
+line in `~/.bashrc` for Bash or `~/.zshrc` for Zsh.
+
+### Windows
+
+Install [Python 3 for Windows](https://www.python.org/downloads/windows/).
+Open PowerShell in the repository root and check the launcher.
+
+```powershell
+py -3 --version
+.\zippy.cmd --help
+```
+
+If `py` is unavailable, check `python --version` instead. The wrapper tries
+`py -3` first and falls back to `python`. In Command Prompt you can run
+`zippy.cmd --help` directly.
+
+To install the command for your account, copy **both** launcher files to
+the same directory. The following PowerShell commands add it to the current
+session and your user PATH.
+
+```powershell
+$bin = Join-Path $env:LOCALAPPDATA 'Programs\Zippy'
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+Copy-Item -Path .\zippy, .\zippy.cmd -Destination $bin
+$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($userPath -split ';') -notcontains $bin) {
+    [Environment]::SetEnvironmentVariable('Path', "$bin;$userPath", 'User')
+}
+$env:Path = "$bin;$env:Path"
+zippy --help
+```
+
+### macOS
+
+Install [Python 3 for macOS](https://www.python.org/downloads/macos/) or
+use `brew install python` if you use Homebrew. From the repository root,
+check Python and try the launcher.
+
+```sh
+python3 --version
+./zippy --help
+```
+
+To install the command for your user account, run the following in Terminal.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 zippy "$HOME/.local/bin/zippy"
+export PATH="$HOME/.local/bin:$PATH"
+zippy --help
+```
+
+For Zsh, put the `export` line in `~/.zshrc` to keep it across sessions.
+
+### Mango tools for HBS
+
+Follow the Mango build and install guide for
+[Linux](https://github.com/t0rakka/mango/blob/main/docs/installation/setup-linux.md),
+[Windows](https://github.com/t0rakka/mango/blob/main/docs/installation/setup-windows.md)
+or [macOS](https://github.com/t0rakka/mango/blob/main/docs/installation/setup-macos.md).
+Build Mango as a top-level project with `MANGO_BUILD_TOOLS=ON` and
+`MANGO_INSTALL=ON`. Add the installation's `bin` directory to PATH.
+Check that the terminal you use for Zippy can find both tools.
+
+| Platform | Check the installation |
+| --- | --- |
+| Linux and macOS | `command -v mango-compress mango-decompress` |
+| Windows PowerShell | `Get-Command mango-compress, mango-decompress` |
+
+## Get game data
+
+Use **one** of the following setup paths. The examples below use the
+installed command. If you skipped the PATH step, substitute `./zippy` on
+Linux or macOS and `.\zippy.cmd` in Windows PowerShell. Run the examples
+from the repository root.
+
+### From an existing NAS
+
+Mount the share first. Zippy calls the shared data folder the **origin**.
+Choose the command for your machine and replace the example path with the
+folder containing `.zippy/` and `games/`. The origin must be outside the
+checkout. It can also be a local directory.
+
+| Platform | Configure once per checkout |
+| --- | --- |
+| Linux | `zippy config /mnt/nas/retrogames-data` |
+| Windows | `zippy config "\\nas\games\retrogames-data"` or `zippy config "Z:\retrogames-data"` |
+| macOS | `zippy config "/Volumes/Games/retrogames-data"` |
+
+Download the files and compare their SHA-256 checksums with the origin.
+
+```sh
+zippy pull
+zippy verify
+```
+
+For just one game, run `zippy pull --game commando` followed by
+`zippy verify --game commando`. A new checkout must pull the game or the
+whole store before pushing to an existing origin. Run `init` only when
+[creating a store](#archive-and-maintenance).
+
+The origin is saved in the editable local file `.zippy/config`.
+
+```ini
+[remote]
+origin = /mnt/nas/retrogames-data
+```
+
+Use an absolute path in this file. For a one-off override use
+`zippy --store /path/to/retrogames-data verify`. The command-line path
+takes precedence over the `RETROGAMES_DATA` environment variable, which
+takes precedence over the config file. Git ignores `.zippy/` and each
+game's `data/` directory.
+
+### From an offline HBS package
+
+Put the supplied package next to the repository directory. Adjust the path
+if you stored it elsewhere. No NAS configuration is needed.
+
+```sh
+zippy restore ../retrogames-data.hbs --dry-run
+zippy restore ../retrogames-data.hbs
+```
+
+Restore checks the package against its embedded manifest and writes files
+to their original paths. **Matching local files can be overwritten.** Back
+up any edits before restoring. To send changes back without NAS access,
+[export the edited files](#sharing-selected-edits).
 
 ## Building games
 
@@ -49,51 +192,173 @@ Data commands never publish anything.
 
 ## Editing assets
 
-Pull before starting work. Push uploads new and modified files, and pull
-refreshes local files from the store. A matching name is overwritten in the
-chosen direction. Neither command deletes destination-only files. Verify
-reports missing, changed and extra files and exits nonzero on differences.
-Use `--game NAME` to limit any transfer, comparison or archive to one game.
+Pull before working. Edit files in the local data directory, then stage
+your changes with `add`. You can give it a file, a wildcard or a directory
+to include recursively. Only staged changes go to the origin.
+
+For example, start with `zippy pull --game commando`. After editing the
+artwork, review and upload just that game's changes.
 
 ```sh
-python3 tools/data.py verify --game commando
-python3 tools/data.py push --game commando --dry-run
-python3 tools/data.py push --game commando
-python3 tools/data.py verify --game commando
+zippy add games/commando/data/art/
+zippy status --game commando
+zippy push --game commando --dry-run
+zippy push --game commando
 ```
 
-Each replacement is written to a sibling temporary file, flushed, re-read
-and checked against SHA-256 before atomic replacement. A push saves the
-last replaced copy of each file under `.previous/` on the share. Unchanged
-files keep their previous copy. Review differences before pushing from another
-machine. The last writer wins and there is no automatic conflict merge.
-
-* To discard local edits, run `python3 tools/data.py pull --game commando`.
-* To recover after a bad push, preview `python3 tools/data.py pull --previous --game commando --dry-run`.
-  Omit `--dry-run` to copy those previous files locally. This restores all
-  available prior copies for that game, potentially from different pushes.
-  Review the result before pushing it back. A first upload has no predecessor.
-
-## Store maintenance
-
-For a new store, create a separate directory outside the checkout, configure
-its path, then run `python3 tools/data.py init` once. It indexes any existing
-`games/<name>/data/` files. Populate an empty store by pushing from a complete
-checkout. To relocate a store, copy the whole folder including hidden entries
-and `SHA256.json` while idle. Configure the new path and verify it.
+`add` records SHA-256 checksums. If you edit a staged file again, add it
+again. A missing file by itself never stages a removal. For an intentional
+deletion, review the staged path before pushing.
 
 ```sh
-python3 tools/data.py archive ../retrogames-data.zip
-python3 tools/test_data.py
+zippy rm games/commando/data/bad_image.jpg
+zippy status --game commando
+zippy push --game commando --dry-run
 ```
 
-The portable ZIP contains the current data and checksum index. It excludes
-history, private settings and Arcade. Choose a new filename for each export.
-Only distribute assets you have permission to share.
+Confirm with `zippy push --game commando` or cancel with
+`zippy unstage games/commando/data/bad_image.jpg` before pushing.
+The file stays on disk until push. A successful deletion moves the matching
+working copy to local `.zippy/trash/`. Other clients do the same on pull for
+previously tracked, unchanged copies. Untracked files stay local.
 
-A writer reserves `.data-lock/`. If a machine crashes, first confirm that
-no writer is active, then remove the abandoned empty lock directory. If
-`.pending.json` exists, run `python3 tools/data.py recover` to check the
-interrupted push against both known sets of checksums. Re-run the push
-to complete it. Unexpected changes stop recovery. Keep independent NAS
-backups for failures or corruption. The one prior copy is per file.
+Use `--game commando` on status, push, pull, verify, archive or restore to
+limit the operation to one game. Status is offline. Verify reads the actual
+share and working files and reports missing, modified and extra files.
+
+### When two workstations edit the same file
+
+Zippy rejects stale changes to the same path and checks all staged paths
+before uploading. If another client changed a file, save your edits outside
+the data tree, unstage the path and pull the new copy. Compare the two
+binaries and stage your chosen version. Use `pull --force` only to discard
+unstaged local edits. Changing the origin to a different store also requires
+an explicit full pull with `--force`. There is no force push.
+
+## History and pruning
+
+The share contains the current `games/<game>/data/` trees, a SHA-256 catalog
+at `.zippy/index.json` and previous bytes under `.zippy/objects/`. Files
+with identical old contents share one stored object. Each path has its own
+revision list. A deletion keeps the last live version recoverable.
+
+To inspect an older asset, pick **one** of these commands. Start with a
+clean working copy.
+
+```sh
+zippy pull --previous games/commando/data/art/title.jpg
+```
+
+For two revisions back, use `zippy pull --back 2 games/commando/data/art/title.jpg`.
+
+Historical pulls only change the working copy. To make the restored file
+current on the NAS, review it, run `zippy add games/commando/data/art/title.jpg`
+and then `zippy push --game commando`.
+Without a path, historical pulls act on every matching file with enough
+history. Pruning applies to the whole store, including deleted paths.
+
+| Command | Retention |
+| --- | --- |
+| `zippy optimize` | Current files and the most recent prior version per path |
+| `zippy optimize-harder` | Current files only. Deleted files become unrecoverable through Zippy. |
+
+Preview either with `--dry-run`. Pruning asks for confirmation unless given
+`--yes`. Keep independent NAS backups. Anyone with direct write access to
+the share can bypass the tool, so use NAS permissions to control access.
+
+## Sharing selected edits
+
+| Command | Reads from | Writes to |
+| --- | --- | --- |
+| `export` | Selected local files | New HBS package |
+| `import` | HBS package | Local data and staging area |
+| `archive` | Current origin files | New HBS package |
+| `restore` | HBS package | Local data only |
+
+Export directly from the working tree without staging or connecting to the
+NAS. The last argument is the output filename. Pick a directory recursively,
+a wildcard or several individual files.
+
+```sh
+zippy export games/dallas-quest/data/ ../dallas.hbs
+zippy export games/commando/data/art/*.png ../artwork.hbs
+```
+
+HBS packages use Zstandard level 1. Each contains the selected assets at
+their repository-relative paths and one root `index.zippy` manifest listing
+file sizes and SHA-256 checksums. No manifest goes into a game's data tree.
+
+On the receiving checkout, pull the latest origin data before importing.
+Use packages from a trusted source. Import extracts into scratch space and
+checks the entire package before installing and staging changed files.
+
+```sh
+zippy import ../dallas.hbs --dry-run
+zippy import ../dallas.hbs
+zippy status
+zippy push --game dallas-quest
+```
+
+Review all staged changes for the game before pushing. Import never pushes
+or deletes files omitted from the package. Conflicting staged paths must be
+unstaged first. Use `--force` only if you mean to replace unstaged local edits.
+Use `--game NAME` to take one game from a multi-game package. Packages carry
+no origin history, so review contributions even when the local copy is clean.
+
+## Archive and maintenance
+
+```sh
+zippy archive ../retrogames-data.hbs
+zippy restore ../retrogames-data.hbs --dry-run
+zippy restore ../retrogames-data.hbs
+```
+
+Zippy uses HBS for all packages. Archive reads current files from the
+origin and includes the `index.zippy` manifest. It excludes history, Arcade
+and local settings. Choose a new filename for each export. Restore verifies all
+entries before replacing matching local files. It works offline and leaves
+the origin and staging state alone. Use trusted archives and distribute only
+assets you have permission to share.
+
+### Create or move a store
+
+For the first setup, create an empty directory outside your checkout.
+From a checkout with the assets already present and no previous origin,
+initialize the store once. This example seeds one game.
+
+```sh
+zippy config /mnt/nas/retrogames-data
+zippy init
+zippy add games/commando/data/
+zippy push --game commando --dry-run
+zippy push --game commando
+zippy verify --game commando
+```
+
+To move a store, copy the entire directory including `.zippy/` while idle.
+Update the configured path and verify it.
+
+### Interrupted transfers
+
+Every replacement uses a verified sibling temporary file and an atomic
+rename. A batch can be interrupted between files. If a process crashes,
+first confirm no writer is running before removing any abandoned empty
+`.zippy/lock/` directory on that client or share. If the share contains
+`.zippy/pending.json`, run `zippy recover` to reconcile completed operations
+against the old and planned checksums. Retry push from the original client
+to finish. Unexpected bytes stop recovery.
+
+
+### Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Shell cannot find `zippy` | Try the checkout launcher from the repository root. Check PATH in the current terminal. |
+| Launcher cannot find the checkout | Run from a directory under the repository root. Check that `zippy` and `tools/data.py` are both present. |
+| Missing origin index | Check the mount and `.zippy/config`. The configured directory should contain `.zippy/index.json`. |
+| Missing Mango tools | Check the [Mango installation](#mango-tools-for-hbs) in the same terminal. |
+| Files appear untracked after restore | Restore works offline. Run `zippy pull` against the matching origin to establish the synchronized state. |
+
+Run `zippy --help` or `zippy pull --help` for command options. To run
+the storage tests with disposable data, use `python3 tools/test_data.py`
+on Linux or macOS and `py -3 tools/test_data.py` on Windows.

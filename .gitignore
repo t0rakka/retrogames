@@ -5,6 +5,7 @@
 /build/
 /.tools-data
 /.data-*
-/retrogames-data*.zip
+/*.hbs
 __pycache__/
 *.pyc
+/.zippy/
