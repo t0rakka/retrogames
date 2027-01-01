@@ -1,0 +1,11 @@
+* text=auto
+*.bin binary
+*.t64 binary
+*.input binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary
+*.hbs binary
+data/fonts/LICENSE.txt text eol=crlf

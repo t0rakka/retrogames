@@ -1,0 +1,10 @@
+/TODO/
+/arcade/
+/games/*/data/
+/games/*/build*/
+/build/
+/.tools-data
+/.data-*
+/retrogames-data*.zip
+__pycache__/
+*.pyc

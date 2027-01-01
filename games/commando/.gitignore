@@ -1,0 +1,18 @@
+# Generated builds, packages and local configuration
+/build/
+/build-webgpu/
+/build-webgpu-threads/
+/commando.hbs
+/CMakeUserPresets.json
+__pycache__/
+
+# Local experiments and historical snapshots
+/archive/
+/temp/
+
+# Standalone audio exports and local scores
+/commando.wav
+/menu.wav
+/name.wav
+/report.wav
+/.commando-scores

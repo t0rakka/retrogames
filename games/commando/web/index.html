@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commando · WebGPU</title>
+<style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #070b0e; color: #fff3d8; font: 16px/1.5 system-ui,sans-serif }
+    canvas { display: block; width: 100vw; height: 100dvh; outline: none }
+    main { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; background: #070b0eda }
+    [hidden] { display: none }
+    article { max-width: 32rem; margin: 1rem; padding: 2rem; background: #121b1c; border: 1px solid #354443; border-top: 4px solid #ffbc57 }
+    h1 { font-size: clamp(2rem,8vw,3.8rem); letter-spacing: -.05em; text-transform: uppercase; margin: 0; line-height: 1 }
+    p { color: #c6d1c9 }
+    kbd, small { color: #ffc370; font: bold .92em monospace }
+    progress { width: 100%; accent-color: #ffbc57 }
+    button { cursor: pointer; font: bold 1em system-ui; border: none; background: #ffbc57; color: #101719; padding: .65rem 1.65rem; margin-top: .8rem }
+    output { display: block; overflow-wrap: anywhere }
+    label { display: block; margin: .45rem 0 }
+    input { accent-color: #ffbc57 }
+    #pointer-hint { position: fixed; top: 8%; left: 50%; transform: translateX(-50%); background: #070b0ee6; color: #ffce81; font-weight: bold; padding: .5rem 1rem; pointer-events: none }
+    #stats { position: fixed; left: 0; top: 0; background: #000c; padding: .25rem .4rem; pointer-events: none; font: 12px monospace }
+</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<main>
+    <article>
+        <small>REMIX / CLASSIC · WEBGPU</small>
+        <h1>Commando</h1>
+        <p>Press <kbd>Space</kbd> to skip the intro. Press <kbd>F1</kbd> at the title screen for controls. Starting the game enables audio.</p>
+        <label><input id="capture" type="checkbox" checked> Capture mouse during gameplay (Esc to release)</label>
+        <label><input id="fullscreen" type="checkbox"> Fullscreen</label>
+        <output id="message">Loading engine…</output>
+        <progress hidden></progress>
+        <button hidden></button>
+    </article>
+</main>
+<output id="pointer-hint" hidden></output>
+<output id="stats" hidden></output>
+<script>
+document.getElementById("canvas").addEventListener("contextmenu", event => event.preventDefault());
+@ENGINE_HOST@
+@COMMANDO_POINTER@
+    const stats = document.querySelector('#stats');
+    var Module = {
+        canvas, progress, failure, ready, exitGame, enterGame, pointerStatus,
+        captureEnabled: () => captureChoice.checked,
+        onRuntimeInitialized() {
+            download('commando.hbs', (data,size) =>
+                Module._launch(data,size,params.has('demo'),params.has('classic'),params.has('skip'),params.has('debug')));
+        },
+        onAbort: reason => failure(String(reason)),
+        printErr(text) { console.error(text); if (text.startsWith('WebGPU:')) failure(text); },
+        report(screen, age, remix, frames, misses, queued, latency, state) {
+            if (!params.has('stats')) return;
+            stats.hidden = false;
+            const mode = remix ? 'Remix' : 'Classic';
+            const audio = ['off','starting','running','suspended','failed'][state];
+            stats.textContent = mode+' · screen '+screen+' · age '+age+' · audio '+audio+' '+frames+
+                ' frames · '+misses+' underruns · '+queued.toFixed(1)+' ms queued · '+latency.toFixed(1)+
+                ' ms base · '+(Module.HEAPU8.length/1048576).toFixed(0)+' MiB Wasm heap'+
+                (Module.inputMs == null ? '' : ' · key to submit '+Module.inputMs.toFixed(1)+' ms');
+        }
+    };
+</script>
+<script src="commando.js" onerror="failure('Cannot load commando.js')"></script>
+</html>

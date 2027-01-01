@@ -1,0 +1,136 @@
+"""Generate native functions for gameplay and the tape’s playback driver."""
+from pathlib import Path
+import sys
+from py65.devices.mpu6502 import MPU
+from py65.disassembler import Disassembler
+
+data = Path(sys.argv[1]).read_bytes()
+dis = Disassembler(MPU(memory=data))
+roots = {0x3dfe, 0x38c3, 0x24b3, 0x1ba9, 0x3641, 0x3aaa, 0x100f,
+         0x138d, 0x13f5, 0x140f, 0x13c1, 0x136d, 0x3d48}
+# Name entry, rankings, and music/effect player. Music data stays in the dump.
+roots.update({0xabe, 0xb94, 0xc0a, 0xc6f, 0xd59, 0xe0f, 0x4006,
+              0x5000, 0x5006, 0x500f, 0x5012})
+hooks = {0x1334: 'clearText()', 0x500f: 'effect(a)', 0x3f93: 'refresh()', 0x3f24: 'sortSprites()'}
+
+
+def word(i):
+    return data[i] + 256 * data[i+1]
+
+
+# Projectile, actor update and spawn vectors, all dispatched via ($fb).
+vectors = {word(base+2*i) for base, count in
+           [(0x3637, 5), (0x24f2, 41), (0x1c06, 28)] for i in range(count)}
+roots.update(vectors)
+
+
+def operand(pc, arg):
+    if not arg or arg == 'A':
+        return 'a'
+    if arg.startswith('#'):
+        return '0x' + arg[2:]
+    if arg.startswith('('):
+        return f'm[uint16_t(word(0x{arg[2:4]}) + y)]'
+    if arg in ('$dc00', '$dc01', '$d018'):
+        return {'$dc00': 'stick', '$dc01': 'keyboard', '$d018': 'charset'}[arg]
+    # Two self-modifying tile copy loops patch the source address.
+    if pc in (0x14e4, 0x15ff):
+        return f'm[uint16_t(word({pc+1}) + x)]'
+    base, _, index = arg.partition(',')
+    address = '0x' + base[1:]
+    if index:
+        address = f'uint16_t({address} + {index.lower()})'
+    return f'm[{address}]'
+
+
+branches = dict(BVC='!overflow', BMI='nz >= 128', BEQ='!nz', BNE='nz', BPL='nz < 128', BCS='carry',
+                BCC='!carry', BVS='overflow')
+
+
+def statement(pc, op, arg):
+    v = operand(pc, arg)
+    if op == 'BIT':  # driver tests N and V only
+        return f'nz = {v}; overflow = (nz & 64) != 0'
+    if pc == 0x53de:  # effect driver switches between INC and DEC
+        return 'nz = m[0x5529] += (m[0x53de] == 0xee ? 1 : -1)'
+    if op in ('SEI', 'CLI'):
+        return '// flat memory'
+    if op.startswith('LD'):
+        return f'nz = {op[-1].lower()} = {v}'
+    if op.startswith('ST'):
+        return f'{v} = {op[-1].lower()}'
+    if op in ('CMP', 'CPX', 'CPY'):
+        return f'compare({"a" if op == "CMP" else op[-1].lower()}, {v})'
+    if op in ('ADC', 'SBC', 'ROL', 'ROR', 'ASL', 'LSR'):
+        return f'{op.lower()}({v})'
+    if op in ('AND', 'EOR', 'ORA'):
+        sign = dict(AND='&', EOR='^', ORA='|')[op]
+        return f'nz = a {sign}= {v}'
+    if op in ('INC', 'DEC', 'INX', 'INY', 'DEX', 'DEY'):
+        target = v if op[-1] == 'C' else op[-1].lower()
+        return 'nz = ' + ('++' if op[0] == 'I' else '--') + target
+    if op in ('TXA', 'TYA', 'TAX', 'TAY'):
+        return f'nz = {op[2].lower()} = {op[1].lower()}'
+    return dict(CLC='carry = false', SEC='carry = true', SED='decimal = true',
+                CLD='decimal = false', PHA='push(a)', PLA='nz = a = pop()',
+                PHP='push(carry)', PLP='carry = pop()')[op]
+
+
+def function(start):
+    lines, labels, pending = {}, set(), [start]
+    while pending:
+        pc = pending.pop()
+        if pc in lines:
+            continue
+        if pc == 0xe60:  # the frame loop handles the wait for fire
+            lines[pc] = 'return'
+            continue
+        size, asm = dis.instruction_at(pc)
+        op, _, arg = asm.partition(' ')
+        if op not in ('JMP', 'RTS'):
+            pending.append(pc + size)
+        if op == 'RTS':
+            line = 'return'
+        elif asm == 'JMP ($00fb)':
+            line = 'return dispatch()'
+        elif op == 'JSR' or (op == 'JMP' and word(pc+1) in hooks):
+            dest = word(pc+1)
+            if dest not in hooks:
+                roots.add(dest)
+            line = ('return ' if op == 'JMP' else '') + hooks.get(dest, f'f{dest:04x}()')
+            if start == 0x3aaa and dest == 0x172f:
+                line = 'probePlayerTerrain(remix)'
+        elif op in branches or op == 'JMP':
+            dest = int(arg[1:], 16)
+            labels.add(dest)
+            pending.append(dest)
+            condition = f'if ({branches[op]}) ' if op in branches else ''
+            if pc == 0x3c2c:  # Skip lethal terrain without bypassing walls.
+                condition = 'if (!nz || trainer) '
+            line = f'{condition}goto L{dest:04x}'
+        else:
+            line = statement(pc, op, arg)
+        lines[pc] = line
+    args = 'bool remix=false' if start == 0x3aaa else ''
+    yield f'void f{start:04x}({args}) {{'
+    if min(lines) != start:
+        labels.add(start)
+        yield f'    goto L{start:04x};'
+    for pc, line in sorted(lines.items()):
+        if pc in labels:
+            yield f'L{pc:04x}:'
+        yield f'    {line};'
+    yield '}'
+
+
+with Path(sys.argv[2]).open('w') as out:
+    print("// Generated by translate.py from commando.bin. Function suffixes are entry addresses.", file=out)
+    print('void dispatch() { switch (word(0xfb)) {', file=out)
+    for dest in sorted(vectors):
+        print(f'case 0x{dest:04x}: return f{dest:04x}();', file=out)
+    print('default: throw std::runtime_error("Invalid actor vector"); } }', file=out)
+    done = set()
+    while roots - done:
+        addr = min(roots - done)
+        print(*function(addr), sep='\n', file=out)
+        done.add(addr)

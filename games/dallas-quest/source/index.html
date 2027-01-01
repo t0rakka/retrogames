@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Dallas Quest</title>
+<style>
+:root {color-scheme:dark;--gold:#edc481;--line:#58483b;--cream:#f6ead5;--dim:#b7aa97}
+*{box-sizing:border-box}
+body{background:#161514;color:var(--cream);font:17px/1.53 system-ui,sans-serif;margin:0}
+main{width:min(94%,1220px);margin:clamp(20px,7vh,90px) auto}
+header,nav,form,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px}
+h1,h2{font: bold clamp(32px,5vw,54px)/1.1 Georgia,serif;color:var(--gold);letter-spacing:-.03em;margin:0}
+h2{font-size:30px}
+small{display:block;color:var(--dim);font:bold 12px system-ui;letter-spacing:.18em;text-transform:uppercase;margin-bottom:10px}
+button,input,select{background:#292520;color:var(--cream);border:1px solid #695642;border-radius:4px;padding:.62em .9em;font:500 15px system-ui}
+button,select{cursor:pointer}
+select,option{color:var(--cream);background-color:#292520}
+label{color:var(--dim);font-size:15px}
+label select{margin-left:5px}
+button:hover,select:hover{border-color:var(--gold)}
+button:disabled{opacity:.42;cursor:default}
+.primary{color:#201910;background:var(--gold);border-color:var(--gold);font-weight:bold}
+.primary:hover{background:#ffe0a6}
+article{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(355px,1fr);gap:30px}
+section,figure{min-width:0;margin:0}
+#scene{display:grid;place-items:center;overflow:auto;background:#100f0e}
+canvas{display:block;image-rendering:pixelated}
+#intro{align-self:center}
+#intro p{max-width:36em}
+#status{font-size:14px;color:var(--gold)}
+#log{height:clamp(270px,42vh,520px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-color:#695642 transparent}
+#log p{margin:0 0 1em}
+#log .cmd{color:var(--gold);font-weight:600;margin-bottom:.3em}
+#log .slots{font:15px/1.4 monospace}
+form{margin-top:16px;flex-wrap:nowrap}
+input{flex:1;min-width:0;font-size:16px}
+.actions{margin-top:20px;justify-content:center}
+#pad{display:grid;grid-template-columns:repeat(3,42px);gap:3px;margin-right:14px}
+#pad button{padding:0;height:40px;color:var(--gold)}
+#pad button:first-child{grid-column:2}
+#pad button:nth-child(2){grid-column:1;grid-row:2}
+#pad button[data-go="E"]{grid-column:3;grid-row:2}
+#pad button:last-child{grid-column:2;grid-row:3}
+#pad span{grid-area:2/2;place-self:center;color:var(--gold)}
+[hidden]{display:none!important}
+@media(max-width:980px){article{grid-template-columns:1fr;gap:18px}#log{height:30vh}.actions{gap:6px;margin-top:12px}#pad{display:flex;margin:0}#pad span{display:none}.actions button,#pad button{padding:.52em .7em}header{margin-bottom:16px}main{margin:18px auto}}
+</style>
+<main>
+<header>
+<div><small>Datasoft &nbsp; / &nbsp; Commodore 64 &nbsp; / &nbsp; 1984</small><h1>The Dallas Quest</h1></div>
+<nav>
+<label>Art &amp; music <select id="mode"><option value="remaster">Remastered</option><option value="classic">Classic</option></select></label>
+<select id="scale" aria-label="Pixel scale"><option value="fit">Integer fit</option><option value="native">1 × 1</option></select>
+<button id="sound" aria-pressed="true">Sound on</button>
+<button id="restart" hidden>Restart</button>
+</nav>
+</header>
+<article>
+<figure>
+<div id="scene"><canvas aria-label="The Dallas Quest title screen"></canvas></div>
+
+<div class="actions" hidden>
+<div id="pad"><button data-go="N">N</button><button data-go="W">W</button><span>✦</span><button data-go="E">E</button><button data-go="S">S</button></div>
+<button data-go="LOOK">Look</button><button data-go="INVENTORY">Inventory</button><button data-go="CLUE">Clue</button>
+<button data-go="SAVE">Save</button><button data-go="LOAD">Load</button>
+</div>
+</figure>
+<section id="intro">
+<small>Southfork Ranch &nbsp; · &nbsp; Texas</small>
+<h2>A missing map</h2>
+<p>Sue Ellen has hired you to find a map worth millions. Your investigation begins in the living room at Southfork.</p>
+<p>Type commands like <b>LOOK</b> or <b>TAKE RIFLE</b>. Use the compass to move and <b>CLUE</b> when you need a hint.</p>
+<nav><button class="primary" id="start">Start game</button><button id="theme">Play intro music</button></nav>
+</section>
+<section id="play" hidden>
+<div id="log" role="log" aria-label="Adventure transcript" tabindex="0"></div>
+<form><input aria-label="Command" placeholder="Enter a command" autocomplete="off" spellcheck="false"><button class="primary" id="send">Enter</button></form>
+</section>
+</article>
+<p id="status" role="status"></p>
+</main>
+<script>/* BUNDLE */</script>
+</html>

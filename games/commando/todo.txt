@@ -1,0 +1,23 @@
+
+todo:
+- use jungle.png more
+- more ground variation
+
+
+future work:
+- Commando II (isometric, like the reference images)
+- C2: controls: WASD + mouse for aiming
+
+done:
++ CRT effect (C to toggle)
++ crack intro (Space to continue)
++ MP3 remasters for main, high scores and stage complete
+- press z = automatic fire, click z = burst
+- automatic should be louder, match volume with burst
++ wav sounds default
++ more graphics work, title image variations
+- bit more volume to m4 autofire
+- "let's rock!" before end of level boss fight
+- "I'll be back" when hero dies (but not every time)
+- blood? gore? xD
+- jets flying over? radio chatter?
