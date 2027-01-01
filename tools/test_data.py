@@ -39,6 +39,14 @@ class StorageTests(unittest.TestCase):
         result = subprocess.run([sys.executable, self.tool, *args], env=env,
                                 capture_output=True, text=True, cwd=self.tool.parent.parent, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode == 0, not fail, result.stdout + result.stderr)
+        return result.stdout.splitlines()
+
+    def test_verify_labels(self):
+        self.assertEqual(self.cli("verify"), ["Origin: 1 file verified", "Local: 1 file verified"])
+        self.file.write_bytes(b"edited")
+        self.assertEqual(self.cli("verify", fail=True), ["Origin: 1 file verified", f"Local: different {self.name}"])
+        self.remote.unlink()
+        self.assertEqual(self.cli("verify", fail=True), [f"Origin: missing {self.name}"])
 
     def test_round_trip(self):
         self.file.write_bytes(b"second")

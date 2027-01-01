@@ -297,13 +297,14 @@ def subset(hashes, game):
     return {n: h for n, h in hashes.items() if n.split("/")[1] == game}
 
 
-def compare(expected, actual):
+def compare(expected, actual, label):
     for name in sorted(set(expected) | set(actual)):
         if expected.get(name) != actual.get(name):
-            kind = "local only" if name not in expected else "missing" if name not in actual else "different"
-            print(kind, name)
-    require(expected == actual, "Data differs")
-    print(f"Verified {len(expected)} files")
+            kind = "extra" if name not in expected else "missing" if name not in actual else "different"
+            print(f"{label}: {kind} {name}")
+    require(expected == actual, f"{label} data differs")
+    count = len(expected)
+    print(f"{label}: {count} {'file' if count == 1 else 'files'} verified")
 
 
 def checksum(path):
@@ -348,7 +349,7 @@ def init_store(store, meta):
     old = target(store, INDEX)
     files = scan(store)
     if old.exists():
-        compare(validate(load(old)), files)
+        compare(validate(load(old)), files, "Origin")
     history = {}
     previous = target(store, ".previous")
     if previous.is_dir():
@@ -558,7 +559,7 @@ def pull(store, meta, catalog, state, args):
     # A full pull also checks the origin snapshot. Narrow pulls only read
     # selected files. Push never hashes unrelated payloads on the share.
     if not args.previous and not args.paths:
-        compare(files, scan(store, game))
+        compare(files, scan(store, game), "Origin")
 
     def source(name):
         return (object_path(meta, files[name]) if args.previous else target(store, name)).open("rb")
@@ -581,7 +582,7 @@ def pull(store, meta, catalog, state, args):
 
 
 def optimize(store, meta, catalog, args):
-    compare(catalog["files"], scan(store))
+    compare(catalog["files"], scan(store), "Origin")
     history = catalog["history"]
     keep = {} if args.action == "optimize-harder" else {n: v[-1:] for n, v in history.items()}
     protected = {h for values in keep.values() for h in values}
@@ -723,8 +724,8 @@ def run(args):
             require(set(remote) == set(paths_in(store, args.game)), "Origin file list differs from index")
             return pack_hbs(store, remote, args.package, expected=remote)
         if action == "verify":
-            compare(remote, scan(store, args.game))
-            compare(remote, scan(ROOT, args.game))
+            compare(remote, scan(store, args.game), "Origin")
+            compare(remote, scan(ROOT, args.game), "Local")
 
 
 if __name__ == "__main__":
