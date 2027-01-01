@@ -130,6 +130,20 @@ struct Controls
             hold = 3;
             code = queue.front();
             queue.pop_front();
+            if (code >= Game::programKey && code < Game::pageKey + 4)
+            {
+                if (netInput(g) && g.inCombat())
+                {
+                    if (code >= Game::pageKey)
+                        g.quickPage = code - Game::pageKey;
+                    else if (code >= Game::skillKey ? g.combatSkill(code - Game::skillKey)
+                                                    : g.combatSoftware(code - Game::programKey, g.fighting))
+                        g.combatCommand = code;
+                }
+                hold = 0;
+                g.key = 255;
+                return;
+            }
             // The original keyboard supplies uppercase commands, addresses and passwords.
             // Keep the typed case only for display names and free-form message text.
             if (code >= 'a' && code <= 'z' && !g.editingMessage() && !(g.editingLine() && g.newGameDialog()))

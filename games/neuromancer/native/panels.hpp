@@ -420,37 +420,38 @@ struct Panels
                g.m[0x103 + g.s] == 0x83 && g.m[0x104 + g.s] == 0x77;
     }
 
-    void softwareBadges(const Game &g, const Surface &dst, int slot, int y)
+    void softwareBadges(const Game &g, const Surface &dst, int slot, int y, int x = 328, bool small = false)
     {
         const int record = 0xc380 + 4 * slot;
-        const int program = g.m[record];
-        if (program > 28) // Last software ID is Kuang Eleven.
+        if (g.m[record] > 28)
             return;
-
-        // The dispatcher uses class $20 for cyberspace. Action zero targets AI only.
-        const int action = g.m[0xff78 + program];
-        if ((action & 0x30) == 0x20 && (action & 0x0f))
+        int h = small ? 13 : 17, size = small ? 11 : 14;
+        int cy = y + h / 2;
+        if (g.combatSoftware(slot, false))
         {
-            Pax::rect(dst, 328, y + 3, 50, 17, 0xff174b78);
+            Pax::rect(dst, x, y, small ? 37 : 50, h, 0xff174b78);
             constexpr auto ice = 0xff9ce5ff;
+            int cx = x + (small ? 7 : 9);
             for (int i = -4; i <= 4; ++i)
             {
-                Pax::rect(dst, 337, y + 11 + i, 1, 1, ice);
-                Pax::rect(dst, 337 + i, y + 11 + i / 2, 1, 1, ice);
-                Pax::rect(dst, 337 + i, y + 11 - i / 2, 1, 1, ice);
+                Pax::rect(dst, cx, cy + i, 1, 1, ice);
+                Pax::rect(dst, cx + i, cy + i / 2, 1, 1, ice);
+                Pax::rect(dst, cx + i, cy - i / 2, 1, 1, ice);
             }
-            text.draw(dst, 346, y + 16, 14, "ICE", ice);
+            text.draw(dst, cx + (small ? 7 : 9), cy + (small ? 4 : 5), size, "ICE", ice);
         }
         if (g.m[record + 2])
         {
-            Pax::rect(dst, 386, y + 3, 56, 17, 0xff713520);
+            x += small ? 39 : 58;
+            Pax::rect(dst, x, y, small ? 42 : 56, h, 0xff713520);
             constexpr auto bug = 0xffffbc83;
-            Pax::rect(dst, 394, y + 6, 3, 2, bug);
-            Pax::rect(dst, 393, y + 9, 5, 7, bug);
-            for (int dy : {9, 12, 15})
-                Pax::rect(dst, 391, y + dy, 9, 1, bug);
-            Pax::rect(dst, 395, y + 10, 1, 6, 0xff713520);
-            text.draw(dst, 404, y + 16, 14, "BUG", bug);
+            int cx = x + (small ? 7 : 9);
+            Pax::rect(dst, cx - 1, cy - 5, 3, 2, bug);
+            Pax::rect(dst, cx - 2, cy - 2, 5, 7, bug);
+            for (int dy : {-2, 1, 4})
+                Pax::rect(dst, cx - 4, cy + dy, 9, 1, bug);
+            Pax::rect(dst, cx, cy - 1, 1, 6, 0xff713520);
+            text.draw(dst, cx + (small ? 7 : 9), cy + (small ? 4 : 5), size, "BUG", bug);
         }
     }
 
@@ -684,7 +685,7 @@ struct Panels
                     }
                     button(164, y, 336, row[0], name);
                     if (software && slot < 32)
-                        softwareBadges(g, dst, slot, y);
+                        softwareBadges(g, dst, slot, y + 3);
                 }
             }
             if (g.m[0x4821] == 'M')
@@ -852,8 +853,8 @@ struct Panels
     void database(const Game &g, const Surface &dst)
     {
         // The database overlay writes a 38-column terminal above the old room controls.
-        bool writing = g.editingBoardMessage();
-        bool confirmSend = g.confirmingBoardMessage();
+        bool writing = g.editingBoardMessage() || g.editingMindprobe();
+        bool confirmSend = g.confirmingBoardMessage() || g.confirmingMindprobe();
         std::array<std::string, 17> rows;
         for (int y = 1; y <= 16; ++y)
         {
@@ -894,7 +895,7 @@ struct Panels
             Pax::rect(dst, x, y, width, height, hot ? 0xff59472e : 0xff1a3839);
             int left = x + (width - text.measure(15, label)) / 2;
             int baseline = y + height / 2 + 5;
-            if (key == 'X' || key == 'Y' || key == 'N' || key == 'E')
+            if (label != "BACK" && (key == 'X' || key == 'Y' || key == 'N' || key == 'E'))
             {
                 size_t offset = key == 'X' ? 1 : 0;
                 int next = text.draw(dst, left, baseline, 15, label.substr(0, offset), Pax::paper);
@@ -1033,7 +1034,7 @@ struct Panels
             text.draw(dst, 24, 360, 15, "$1 / 2.4 s    F1 Pause", Pax::mint);
         if (confirmSend)
         {
-            text.draw(dst, 28, 311, 17, "Send this message?", Pax::mint);
+            text.draw(dst, 28, 311, 17, g.confirmingMindprobe() ? "Submit your thoughts?" : "Send this message?", Pax::mint);
             button(260, 340, 110, 28, 'Y', "Yes");
             button(378, 340, 110, 28, 'N', "No");
         }
@@ -1056,7 +1057,7 @@ struct Panels
         }
         else if (leave || bill)
         {
-            button(260, 340, 110, 28, 'X', "Exit");
+            button(260, 340, 110, 28, 'X', listing ? "BACK" : "Exit");
             if (bill)
                 button(378, 340, 110, 28, 'P', "P   Pay bill");
             else if (edit)

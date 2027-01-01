@@ -645,17 +645,62 @@ inline void testTournament(Game g)
     enter("4");
     enter("X");
     check(!g.page() && panel.listHit(g, 100, 195) == '4', "Cancel upload");
-    g.m[0xc3f8] = 24;
-    g.m[0xc3f9] = 2;
-    enter("4");
-    check(std::any_of(panel.words.begin(), panel.words.end(), [](const auto &w) { return w.value == "BattleChess"; }),
-          "Chess visible in upload picker");
-    controls.press(g, panel.listHit(g, 200, 268));
-    run(40);
-    check(std::any_of(panel.words.begin(), panel.words.end(), [](const auto &w) { return w.value == "playing"; }),
-          "Tournament progress");
+    const Game menu = g;
+    for (int id : {24, 25})
+    {
+        g = menu;
+        controls = {};
+        int version = id == 24 ? 2 : 4;
+        g.m[0xc3f8] = id;
+        g.m[0xc3f9] = version;
+        enter("4");
+        check(std::any_of(panel.words.begin(), panel.words.end(),
+                          [](const auto &w) { return w.value == "BattleChess"; }), "Chess visible in upload picker");
+        controls.press(g, panel.listHit(g, 200, 268));
+        run(40);
+        check(std::any_of(panel.words.begin(), panel.words.end(), [](const auto &w) { return w.value == "playing"; }),
+              "Tournament progress");
+        run(120);
+        check(g.page() && !Panels::uploadOpen(g) && g.m[0xc18c], "Tournament result");
+        check(g.chessVersion == version && g.chessWinningRolls(7) == (version == 4 ? 99 : 35) &&
+                  g.chessWinningRolls(8) == (version == 4 ? 64 : 32), "Tournament odds follow the upload");
+        check(g.m[0xc3f8] == id && g.m[0xc3f9] == version, "Tournament preserves BattleChess variant");
+    }
+
+    // Play full membership tournaments through the last opponent.
+    g = menu;
+    controls = {};
+    g.m[0xc18b] = 1;
+    g.m[0xc3f8] = 25;
+    g.m[0xc3f9] = 4;
+    enter("5");
+    check(g.page() && !Panels::uploadOpen(g), "Morphy challenge locked before rank eight");
+    advance();
+    for (int attempt = 0; attempt < 120 && g.m[0xc18d] < 8; ++attempt)
+    {
+        int rank = g.m[0xc18d];
+        enter("4");
+        enter("1");
+        run(120);
+        check(g.page() && (g.m[0xc18d] == rank || g.m[0xc18d] == rank + 1), "Tournament rank step");
+        advance();
+    }
+    check(g.m[0xc18d] == 8, "Win all eight tournament ranks");
+    enter("5");
+    check(Panels::uploadOpen(g), "Unlock Morphy challenge");
+    enter("1");
+    check(std::any_of(panel.words.begin(), panel.words.end(), [](const auto &w) { return w.value == "Morphy"; }),
+          "Play Morphy at rank eight");
+    int cash = g.cash();
     run(120);
-    check(g.page() && !Panels::uploadOpen(g) && g.m[0xc18c], "Tournament result");
+    for (int attempt = 1; attempt < 32 && g.cash() <= cash; ++attempt)
+    {
+        advance();
+        enter("5");
+        enter("1");
+        run(120);
+    }
+    check(g.page() && g.m[0xc18d] == 8 && g.cash() > cash, "Win a Morphy challenge with rank capped");
 }
 
 // A title-screen load into flight has no prior room or initialized text panel.
@@ -693,6 +738,47 @@ inline void testFlightSave(const Game &flight)
           "Erase software shows named entries on direct load");
     click(60, 350, 30);
     Game saved = g;
+    // Ten programs with gaps between records. Erase should compact the
+    // displayed rows without changing the slots that the remaining rows select.
+    for (int slot : {1, 4, 7, 11, 15, 18, 23, 25})
+    {
+        g.m[0xc380 + 4 * slot] = 11;
+        g.m[0xc381 + 4 * slot] = 1;
+    }
+    click(180, 358, 30);
+    click(200, 367, 30);
+    click(200, 292, 30);
+    click(345, 345, 30);
+    check(g.m[0x6ad6] == 15 && g.m[0x6ad7] == 18, "Cancel erase stays on page two");
+    click(200, 292, 30);
+    click(220, 345, 30);
+    check(g.m[0xc380 + 4 * 18] == 0xff && g.m[0x6ad6] == 15 && g.m[0x6ad7] == 23 &&
+              g.m[0x6ad8] == 25 && g.m[0x6ad9] == 30 && panel.read(g, 10, 21, 6) == "Hammer",
+          "Erase shifts following rows up across the page boundary");
+    click(200, 367, 30);
+    check(g.m[0x6ad6] == 31, "One remaining program on third page");
+    click(200, 267, 30);
+    click(220, 345, 30);
+    check(g.m[0x6ad6] == 15 && g.m[0x6ad9] == 30, "Empty last erase page steps back one page");
+    click(200, 367, 30);
+    check(g.m[0x6ad6] == 1, "Erase More still wraps");
+    g = saved;
+    controls = {};
+    run(0);
+    g.m[0xc307] = 3; // Cryptology level 4
+    click(300, 300, 30);
+    click(200, 270, 30);
+    check(g.cyberspace() && g.editingLine() && *target.address<Pixel>(0, 383) == Pax::ink,
+          "Native Cryptology input in flight");
+    for (char key : std::string_view("ABURAKKOI\r"))
+        controls.press(g, key);
+    run(90);
+    check(g.cyberspace() && g.page() &&
+              std::any_of(panel.words.begin(), panel.words.end(), [](const auto &w) { return w.value == "UCHIKATSU"; }),
+          "Native Cryptology result in flight");
+    g = saved;
+    controls = {};
+    run(1);
     auto checkHealth = [](const Game &fight)
     {
         for (bool protect : {false, true})
@@ -738,6 +824,74 @@ inline void testFlightSave(const Game &flight)
     check(g.iceActive(), "Reach ICE");
     g.noHealthLoss = true;
     int strength = Cyberspace::word(g, 0xfa04);
+    check(panel.listHit(g, 250, 225) == Game::programKey + 30 && panel.listHit(g, 355, 225) == -1 &&
+              panel.listHit(g, 180, 358) == 'E' && panel.listHit(g, 320, 358) == 'X',
+          "ICE quick buttons above original deck controls");
+    Game beforeShot = g;
+    for (int level : {3, 15})
+    {
+        g = beforeShot;
+        controls = {};
+        g.m[0xc3f8] = 12; // Probe
+        g.m[0xc3f9] = level;
+        run(1);
+        click(250, 225, 1);
+        for (int i = 0; i < 120; ++i)
+        {
+            run(1);
+            check(!g.page(), "Probe needs no Space acknowledgement");
+        }
+        check(g.probeReport[0] == "Cheap Hotel   Lv 1" && g.probeReport[1].empty() == (level == 3) &&
+                  g.probeReport[2].empty() == (level == 3) && panel.listHit(g, 250, 225) == Game::programKey + 30,
+              "Probe report matches program level, deck remains available");
+    }
+    g = beforeShot;
+    controls = {};
+    run(1);
+    click(250, 225, 1);
+    for (int tick = 1; tick < 25; ++tick)
+    {
+        run(1);
+        check(panel.listHit(g, 250, 225) == Game::programKey + 30, "Quick launch keeps deck visible");
+    }
+    check(g.combatProgram(), "Quick Hammer in flight");
+    click(250, 225, 2);
+    check(g.combatCommand == Game::programKey + 30, "Queue quick shot by deck slot");
+    run(110);
+    check(Cyberspace::word(g, 0xfa04) < strength && !g.combatCommand, "Quick Hammer damages ICE");
+    g = beforeShot;
+    controls = {};
+    constexpr int programs[] = {2, 5, 6, 8, 11, 12, 16, 18, 19, 20, 21, 23};
+    for (int i = 0; i < int(std::size(programs)); ++i)
+    {
+        g.m[0xc380 + i * 4] = programs[i];
+        g.m[0xc381 + i * 4] = i + 1;
+        g.m[0xc382 + i * 4] = i == 7;
+    }
+    run(1);
+    check(*target.address<Pixel>(193, 229) == 0xff174b78 &&
+              *target.address<Pixel>(232, 229) == 0xff713520, "Compact ICE and BUG badges together");
+    click(472, 225, 1);
+    check(panel.listHit(g, 472, 225) == Game::pageKey, "More stays in place on a short page");
+    check(g.quickPage == 1 && g.combatCommand == 0, "Combat deck paging is local");
+    auto hammer = std::find_if(panel.buttons.begin(), panel.buttons.end(),
+                               [](auto b) { return b.key == Game::programKey + 30; });
+    check(hammer != panel.buttons.end(), "Hammer on second quick page");
+    click(hammer->x + 4, hammer->y + 4, 25);
+    check(g.combatProgram() && g.m[0xfa2b] == 14 && g.quickPage == 1, "Launch from second quick page");
+    g = beforeShot;
+    controls = {};
+    run(1);
+    // EasyRider status used to stop combat for a Space acknowledgement.
+    Game beforeToggle = g;
+    g.m[0xc3f8] = 20;
+    click(180, 300, 20);
+    click(200, 270, 30);
+    check(g.iceActive() && !g.page() && !g.programNotice.empty() && panel.listHit(g, 180, 300) == 'I',
+          "ICE status leaves the action bar available");
+    g = beforeToggle;
+    controls = {};
+    run(1);
     click(180, 300, 10);
     check(panel.listHit(g, 200, 270) == '1', "Responsive ICE software menu");
     g.m[0xc3fa] = 1;
@@ -748,12 +902,24 @@ inline void testFlightSave(const Game &flight)
     g.m[0xc3fa] = 0;
     video.render(g, target);
     check(*target.address<Pixel>(387, 261) != 0xff713520, "Repair clears bug marker");
+    click(60, 350, 20);
+    for (int slot : {2, 6, 12, 21})
+    {
+        g.m[0xc380 + 4 * slot] = 11;
+        g.m[0xc381 + 4 * slot] = 1;
+    }
+    click(180, 300, 20);
+    click(200, 367, 20);
+    check(g.m[0x6ad6] == 30, "Hammer on second ICE page");
     click(200, 270, 25);
     check(g.combatProgram(), "Hammer in flight");
     click(180, 300, 2);
     check(g.combatCommand == 'I', "Buffer click during ICE shot");
     run(75);
     check(!g.combatCommand && panel.listHit(g, 200, 270) == '1', "Open software on next ICE poll");
+    check(g.m[0x6ad6] == 30 && panel.read(g, 10, 18, 6) == "Hammer", "Stay on ICE page after firing");
+    click(200, 367, 20);
+    check(g.m[0x6ad6] == 2, "More wraps to first ICE page");
     check(Cyberspace::word(g, 0xfa04) < strength, "Debug mode still damages ICE");
     click(60, 350, 20);
     checkHealth(g);
@@ -761,6 +927,65 @@ inline void testFlightSave(const Game &flight)
     check(g.cyberspace() && !g.iceActive(), "Return to flight after ICE");
     click(320, 358, 12);
     check(Controls::roomInput(g) && Panels::active(g), "Native room menu after ICE");
+
+    g = saved;
+    controls = {};
+    g.m[0xc343] = 96;
+    g.m[0xc345] = 16;
+    g.noHealthLoss = true;
+    for (int skill : {6, 9, 10, 11, 12, 13, 14})
+        g.m[0xc300 + skill] = 0;
+    run(1);
+    click(69, 301, 80);
+    click(200, 345, 80);
+    g.m[0xfb00] = 0xfe;
+    run(60);
+    auto showsWord = [&](std::string_view word) {
+        return std::any_of(panel.words.begin(), panel.words.end(), [&](auto &w) { return w.value == word; });
+    };
+    check(g.fighting && g.page() && showsWord("Philosophy") && showsWord("Logic") &&
+              panel.listHit(g, 240, 190) == 32, "Chrome lists skills during opening dialogue");
+    click(350, 355, 30);
+    check(showsWord("Logic") && panel.listHit(g, 140, 190) < 0 &&
+              panel.listHit(g, 340, 190) == Game::skillKey + 12, "Only effective attacks accept clicks");
+    g.m[0xfb00] = 0xfe;
+    for (int i = 0; i < 130 && !g.databaseOpen(); ++i)
+    {
+        if (g.page())
+            controls.pressSpace(g);
+        run(1);
+    }
+    run(60);
+    for (int i = 0; i < 6 && g.page(); ++i)
+        click(350, 355, 60);
+    for (int i = 0; i < 90 && !g.menu(); ++i)
+        run(1);
+    check(panel.listHit(g, 100, 195) == '4', "Psychologist menu");
+    click(100, 195, 60);
+    check(g.editingMindprobe() && showsWord("thoughts") && panel.listHit(g, 350, 355) == 0,
+          "Mindprobe shows editor and Finish");
+    for (char c : std::string_view("TEST\rFEAR"))
+        controls.press(g, c);
+    run(65);
+    check(showsWord("TEST") && showsWord("FEAR"), "Mindprobe multiline input");
+    click(350, 355, 30);
+    check(g.confirmingMindprobe() && panel.listHit(g, 300, 355) == 'Y' && panel.listHit(g, 410, 355) == 'N',
+          "Mindprobe confirmation");
+    click(300, 355, 60);
+    check(g.menu() && panel.listHit(g, 100, 195) == '4', "Mindprobe returns to menu");
+    click(100, 195, 60);
+    for (char c : std::string_view("neuromancer"))
+        controls.press(g, c);
+    run(80);
+    check(g.editingMindprobe() && showsWord("NEUROMANCER"), "Lowercase Mindprobe keyword");
+    controls.press(g, 0); // F4
+    run(30);
+    check(g.confirmingMindprobe(), "Finish Mindprobe with F4");
+    controls.press(g, 'y');
+    run(60);
+    check(g.menu() && g.m[0xc194] == 3 && panel.listHit(g, 100, 212) == '5', "AI session recorded");
+    click(100, 212, 90);
+    check(g.page() && showsWord("intelligence"), "Review last session shows AI response");
 
     // World Chess Confederation has an AI between ICE and the terminal.
     g = saved;
@@ -775,18 +1000,96 @@ inline void testFlightSave(const Game &flight)
     check(g.fighting && video.matrix.loaded == 0 && !Controls::movementInput(g), "Chess AI encounter");
     if (g.page())
         click(350, 355, 30);
+    Game beforePaging = g;
+    g.noHealthLoss = true;
+    for (int skill : {6, 9, 10, 11, 12, 13, 14})
+        g.m[0xc300 + skill] = 2;
+    run(1);
+    auto quick = [&](int key) {
+        return std::find_if(panel.buttons.begin(), panel.buttons.end(), [key](auto b) { return b.key == key; });
+    };
+    auto useSkill = [&](int skill) {
+        auto button = quick(Game::skillKey + skill);
+        check(button != panel.buttons.end(), "AI skill button");
+        click(button->x + 5, button->y + 5, 20);
+        for (int i = 0; i < 180; ++i)
+        {
+            if (g.page())
+                controls.pressSpace(g);
+            run(1);
+        }
+    };
+    check(quick(Game::programKey + 30) == panel.buttons.end() && quick(Game::skillKey + 12) == panel.buttons.end() &&
+              quick(Game::skillKey + 10) != panel.buttons.end() && quick(Game::skillKey + 14) == panel.buttons.end(),
+          "Morphy quick actions exclude Hammer, ineffective attacks and full-health Zen");
+    g.m[0xc32e] = 1;
+    g.m[0xc32f] = 0;
+    run(1);
+    useSkill(14);
+    check(Cyberspace::word(g, 0xc32e) == Cyberspace::word(g, 0xc32b) &&
+              quick(Game::skillKey + 14) == panel.buttons.end(), "Zen heals and hides at full health");
+    useSkill(9);
+    check(g.m[0xfa11] && Cyberspace::word(g, 0xfa04) == 64, "Quick Logic breaches Morphy");
+    check(quick(Game::skillKey + 10) == panel.buttons.end(), "Hide analysis after breach");
+    useSkill(12);
+    check(Cyberspace::word(g, 0xfa04) == 32, "Quick Philosophy after breach");
+    g.m[0xfa15] = 11;
+    g.m[0xc3f8] = 28;
+    check(!g.combatSkill(6) && g.combatSoftware(30, true), "Final AI allows Kuang Eleven and blocks Evasion");
+    g = beforePaging;
+    controls = {};
+    run(0);
+    for (int slot = 0; slot < 8; ++slot)
+    {
+        g.m[0xc380 + 4 * slot] = 11;
+        g.m[0xc381 + 4 * slot] = 1;
+    }
     click(180, 300, 20);
     check(panel.listHit(g, 200, 270) == '1' && *target.address<Pixel>(0, 383) == Pax::ink,
           "AI combat software picker");
+    click(200, 367, 20);
+    click(200, 367, 20);
+    click(60, 350, 20);
+    click(180, 300, 20);
+    check(g.m[0x6ad6] == 30, "Reopen third AI software page");
+    click(60, 350, 20);
+    g.m[0xc380] = g.m[0xc384] = 0xff;
+    click(180, 300, 20);
+    check(g.m[0x6ad6] == 2 && panel.listHit(g, 200, 270) == '1',
+          "Return to first page when remembered page no longer exists");
+    g = beforePaging;
+    controls = {};
+    run(0);
+    click(180, 300, 20);
     click(60, 350, 20);
     checkHealth(g);
+    // Call each live damage routine with one HP left, an exact hit and overkill.
+    for (bool skill : {false, true})
+        for (int damage : {95, 96, 97})
+        {
+            Game hit = g;
+            hit.m[0xfa04] = 96;
+            hit.m[0xfa05] = 0;
+            int amount = skill ? 0x5f : 0xfa00;
+            hit.m[amount] = damage;
+            hit.m[amount + 1] = 0;
+            hit.p |= 4; // Run without the raster interrupt.
+            hit.push(0x19);
+            hit.push(0x19); // Return to the idle loop at $191a.
+            hit.pc = skill ? 0xe25e : 0x1925;
+            hit.raster(22, 1);
+            check(Cyberspace::word(hit, 0xfa04) == (damage < 96 ? 1 : 0) &&
+                      (hit.m[0xfb00] == 0xfe) == (damage >= 96),
+                  "AI defeat at zero HP");
+        }
     g.m[0xfb00] = 0xfe;
-    for (int i = 0; i < 50 && !g.databaseOpen(); ++i)
-    {
-        if (g.page())
-            controls.pressSpace(g);
-        run(20);
-    }
+    for (int i = 0; i < 60 && !g.page(); ++i)
+        run(1);
+    check(g.fighting && g.page() && Panels::speech(g).rows, "AI victory dialogue");
+    controls.pressSpace(g);
+    for (int i = 0; i < 60 && !g.databaseOpen(); ++i)
+        run(1);
+    check(g.databaseOpen(), "Prompt terminal entry after AI victory");
     run(60);
     check(g.databaseOpen() && g.page() && *target.address<Pixel>(8, 8) == 0xff58877b,
           "Native terminal after AI combat");
@@ -798,7 +1101,7 @@ inline void testFlightSave(const Game &flight)
     run(1);
     click(69, 301, 80);
     click(200, 345, 80);
-    check(g.iceActive(), "Panther Moderns ICE");
+    check(g.iceActive() && !g.visitedSites.contains(g.siteBlock(6)), "ICE alone is not a site visit");
     g.m[0xfb00] = 0xfe; // Supply the winning hit.
     run(400);
     check(g.databaseOpen() && g.page() && *target.address<Pixel>(8, 8) == 0xff58877b,
@@ -811,6 +1114,12 @@ inline void testFlightSave(const Game &flight)
     click(300, 355, 60);
     click(100, 120, 160);
     check(g.cyberspace() && !g.databaseOpen(), "Leave database for flight");
+    check(g.visitedSites.contains(g.siteBlock(6)), "Visiting Panther Moderns marks its radar site");
+    g.m[0xc343] = 192;
+    g.m[0xc345] = 112;
+    run(0);
+    check(*target.address<Pixel>(460, 328) == 0xff63cced && *target.address<Pixel>(462, 330) == Pax::ink &&
+              *target.address<Pixel>(436, 343) == Pax::brass, "Visited site is hollow and nearby unvisited site is solid");
 }
 
 inline void testComlink(Drive &drive)
@@ -919,6 +1228,36 @@ inline void testComlink(Drive &drive)
             }
         };
         checkFlight();
+        // One step inside the northeast corner of zone zero.
+        for (bool unlocked : {false, true})
+        {
+            Game edge = g;
+            edge.m[0xc32d] = 0;
+            edge.m[0xc343] = 240;
+            edge.m[0xc345] = 112;
+            edge.m[0xc344] = edge.m[0xc346] = 0;
+            edge.m[0xfa2c] = unlocked;
+            Cyberspace::FlightBounds bounds(edge);
+            check(!bounds.blocked(240, 112) && bounds.blocked(256, 112) != unlocked &&
+                      bounds.blocked(240, 128) != unlocked && bounds.blocked(0, 48) != unlocked &&
+                      bounds.blocked(80, 0) != unlocked, "Zone boundary shading follows EasyRider");
+            video.render(edge, target);
+            auto floor = *target.address<Pixel>(255, 170);
+            check(((*target.address<Pixel>(480, 301) == 0xff491820) != unlocked) &&
+                      (((floor >> 16) & 255) > (floor & 255)) != unlocked, "Restricted grid and radar agree");
+            for (char direction : std::string_view("wd"))
+            {
+                Game flight = edge;
+                Controls keys;
+                keys.press(flight, direction);
+                for (int tick = 0; tick < 24; ++tick)
+                {
+                    keys.sample(flight);
+                    flight.frame();
+                }
+                check((flight.m[0xc32d] != 0) == unlocked, "Flight agrees with the shaded boundary");
+            }
+        }
         // Approach the Cheap Hotel from one step south, then back out.
         g.m[0xc343] = 112;
         g.m[0xc345] = 96;
@@ -1109,6 +1448,8 @@ inline void testComlink(Drive &drive)
     check(!pad.open, "Insert saved link");
     run(60);
     check(g.editingLine() && !std::memcmp(g.m.data() + 0x200, "REGFELLOW", 9), "Link awaits Enter");
+    check(drive.save(3, g.m.data() + 0xc100), "Create temporary board save");
+    g.activeSlot = 3;
     send(13);
     run(120);
     check(g.m[0xc347] == 2 && !Panels::listOpen(g), "Comlink hands off to database");
@@ -1166,14 +1507,15 @@ inline void testComlink(Drive &drive)
             run(1);
     };
     g.m[0xc33a] = 100;
-    check(drive.save(3, g.m.data() + 0xc100), "Create temporary board save");
-    g.restoreHistory(3);
+    check(g.visitedSites.contains(g.databaseBlock) && Drive(drive.directory).sites[3] == g.visitedSites,
+          "Comlink persists a visit before reading any posts");
     auto labels = [&](std::string_view value)
     {
         return std::count_if(panel.words.begin(), panel.words.end(),
                              [&](const auto &word) { return word.value == value; });
     };
     select('1');
+    check(labels("BACK") == 1 && panel.listHit(g, 300, 355) == 'X', "BBS back button");
     check(g.readBoards.empty() && labels("NEW") == 9, "Browsing leaves board entries unread");
     select('1');
     check(g.page() && panel.read(g, 1, 10, 38).find("Raphael") != std::string::npos, "Gallery message");
@@ -1187,9 +1529,16 @@ inline void testComlink(Drive &drive)
     Drive restored(drive.directory);
     check(Game(restored, "", 3).readBoards == g.readBoards && restored.boards[0].empty() &&
           Game(restored).readBoards.empty(), "Board flags persist only in the active slot");
+    check(Game(restored, "", 3).visitedSites == g.visitedSites && Game(restored).visitedSites.empty(),
+          "Site visits persist only in the active slot");
     g.activeSlot = -1;
+    std::ofstream(drive.historyFile(3)) << g.readMessages.to_string() << '\n' << g.boardRecord(0);
+    check(Drive(drive.directory).sites[3].contains(g.databaseBlock), "Recover visits from older board history");
     fs::remove(drive.file(3));
     fs::remove(drive.historyFile(3));
+    fs::remove(drive.notesFile(3));
+    drive.sites[3].clear();
+    drive.notebooks[3].clear();
     drive.saves[3].clear();
     drive.boards[3].clear();
     select('X');
@@ -1391,6 +1740,27 @@ inline void testInventory(Game g)
     check(!Panels::listOpen(g), "Exit Skills");
 
     g.m[0xc300] = g.m[0xc301] = 0xff;
+    Game beforeDebug = g;
+    g.m[0xc303] = 3;
+    for (int slot : {1, 5, 9, 15, 23, 30})
+    {
+        g.m[0xc380 + 4 * slot] = 14;
+        g.m[0xc381 + 4 * slot] = 1;
+        g.m[0xc382 + 4 * slot] = 1;
+    }
+    click(4);
+    select(200, 265, '1');
+    select(200, 367, 'M');
+    check(g.m[0x6ad6] == 23, "Second Debug page");
+    select(200, 265, '1');
+    check(g.page() && !g.m[0xc382 + 4 * 23], "Debug repairs selected program");
+    select(76, 356, 32);
+    check(g.m[0x6ad6] == 23 && hud.listHit(g, 200, 265) == '1', "Stay on Debug page after repair");
+    select(200, 367, 'M');
+    check(g.m[0x6ad6] == 1, "More wraps to first Debug page");
+    g = beforeDebug;
+    controls = {};
+    run();
     g.m[0xc307] = 3; // Cryptology level 4
     click(4);
     select(200, 265, '1');
@@ -1708,6 +2078,8 @@ inline void testPax(const Game &start)
     post("ARMITAGE", 'Y', -1);
     click(1, 'V');
     check(terminal.hit(g, 410, 361) == 'M' && terminal.hit(g, 55, 361) == 'X', "PAX paging");
+    check(std::any_of(video.panels.words.begin(), video.panels.words.end(),
+                      [](const auto &w) { return w.value == "BACK"; }), "PAX bulletin board back button");
     check(g.readMessages.count() == 1, "Browsing must leave messages unread");
     click(2, '1');
     check(g.bulletin(0).is_read && !g.bulletin(5).is_read, "First page read status");

@@ -61,7 +61,35 @@ struct Cyberspace
         }
     }
 
-    static void grid(const Surface &dst, int east, int north)
+    // Flight checks the destination against the masks at $7892 before
+    // each 16-unit step. Shade from halfway to the first blocked position.
+    struct FlightBounds
+    {
+        int west, east, south, north;
+
+        explicit FlightBounds(const Game &g)
+        {
+            if (g.m[0xfa2c] || g.m[0xc1c3]) // EasyRider or automatic return
+            {
+                west = south = -4096;
+                east = north = 4096;
+                return;
+            }
+            int x = word(g, 0xc343), z = word(g, 0xc345);
+            int mx = g.m[0x7894], mz = g.m[0x7892];
+            // On a boundary (EasyRider just switched off), either side is open.
+            west = ((x - 1) & ~mx) + 8;
+            east = (x | mx) + 1 - 8;
+            south = ((z - 1) & ~mz) + 8;
+            north = (z | mz) + 1 - 8;
+        }
+        bool blocked(int x, int z) const
+        {
+            return x < west || x > east || z < south || z > north;
+        }
+    };
+
+    static void grid(const Surface &dst, int east, int north, const FlightBounds &bounds)
     {
         for (int y = horizon; y < sceneHeight; ++y)
         {
@@ -69,6 +97,9 @@ struct Cyberspace
             float d = y - horizon + 1;
             float z = 108.f / d + north / 16.f;
             float stripe = std::abs(z - std::round(z)) * d * d / 108.f;
+            // Nodes project at 1728 / (distance + 16), including the current position.
+            float worldZ = (z - 1.f) * 16;
+            float depth = std::min(worldZ - bounds.south, bounds.north - worldZ) * d * d / 1728.f;
             auto floor = Typeface::mix(0xff07101c, 0xff285063, int(2300 / (d + 8)));
             for (int x = 0; x < vgaWidth; ++x)
             {
@@ -76,7 +107,13 @@ struct Cyberspace
                 float seam = std::abs(u - std::round(u)) * d * 3.f;
                 int light = std::max(0, int(185 - 126 * std::min(stripe, seam)));
                 light += std::max(0, int(112 - 32 * (stripe + seam)));
-                auto c = Typeface::mix(floor, 0xff62cbc9, std::min(light, 256));
+                float worldX = u * 16;
+                float side = std::min(worldX - bounds.west, bounds.east - worldX) * d * (3.f / 16);
+                float edge = std::min(depth, side);
+                auto c = edge < 0 ? Typeface::mix(0xff420f1d, 0xffff5656, std::min(light, 256))
+                                  : Typeface::mix(floor, 0xff62cbc9, std::min(light, 256));
+                if (std::abs(edge) < 2)
+                    c = Typeface::mix(c, 0xffff8571, int(230 - 110 * std::abs(edge)));
                 row[x] = Typeface::mix(c, 0xffffb76a, int(243 / (1 + d * .17f)));
             }
         }
@@ -144,7 +181,7 @@ struct Cyberspace
     {
         int east = word(g, 0xc343), north = word(g, 0xc345);
         dst.blit(0, 0, sky);
-        grid(dst, east, north);
+        grid(dst, east, north, FlightBounds(g));
         if (g.iceActive())
         {
             node(dst, 256, 169, 72, 3, g.ticks);
@@ -165,9 +202,9 @@ struct Cyberspace
         {
             int x, z, kind;
         };
-        std::array<Point, 38> visible;
+        std::array<Point, Game::siteCount> visible;
         int n = 0;
-        for (int i = 0; i < 38; ++i)
+        for (int i = 0; i < Game::siteCount; ++i)
         {
             int z = word(g, 0x836b + i * 2) - north;
             int x = word(g, 0x831f + i * 2) - east;
@@ -232,6 +269,79 @@ struct Cyberspace
             panel.spacePrompt(dst, 272, 222);
     }
 
+    static void combatDeck(const Game &g, const Surface &dst, Panels &panel, bool interactive = true)
+    {
+        std::array<int, 48> keys;
+        int count = 0;
+        if (g.fighting)
+            for (int skill : {10, 9, 11, 12, 13, 14, 6})
+                if (g.m[0xc300 + skill] != 0xff)
+                    keys[count++] = Game::skillKey + skill;
+        for (int slot = 0; slot < 32; ++slot)
+            if (g.combatSoftware(slot, g.fighting))
+                keys[count++] = Game::programKey + slot;
+
+        if (!count)
+            return;
+        auto &font = panel.text;
+        constexpr int columns = Game::pageSize / 2;
+        int pages = (count + Game::pageSize - 1) / Game::pageSize;
+        int page = g.quickPage % pages;
+        int visible = std::min(count - page * Game::pageSize, Game::pageSize);
+        int stride = pages > 1 ? 91 : 100;
+        int top = sceneHeight - (visible > columns ? 67 : 34);
+        int left = pages > 1 ? 6 : (vgaWidth - std::min(visible, columns) * stride) / 2 + 1;
+        for (int i = 0; i < visible; ++i)
+        {
+            int key = keys[page * Game::pageSize + i];
+            int x = left + i % columns * stride, y = top + i / columns * 33, w = stride - 3;
+            bool available = key < Game::skillKey || g.combatSkill(key - Game::skillKey);
+            bool queued = g.combatCommand == key || g.quickKey == key;
+            bool hot = interactive && available && panel.listHover == key;
+            if (interactive && available)
+                panel.buttons.push_back({x, y, w, 31, key});
+            Pax::rect(dst, x, y, w, 31, queued || hot ? Pax::brass : available ? 0xff467277 : 0xff334143);
+            Pax::rect(dst, x + 1, y + 1, w - 2, 29, queued || hot ? 0xff59472e : 0xff102323);
+            if (key >= Game::skillKey)
+            {
+                int skill = key - Game::skillKey;
+                auto name = g.itemName(0x43 + skill);
+                int size = 13;
+                while (size > 10 && font.measure(size, name) > w - 4)
+                    --size;
+                constexpr auto dim = 0xff8a9c9b;
+                font.draw(dst, x + (w - font.measure(size, name)) / 2, y + 13, size, name, available ? Pax::paper : dim);
+                auto level = fmt::format("Lv {}", g.m[0xc300 + skill] + 1);
+                font.draw(dst, x + (w - font.measure(12, level)) / 2, y + 27, 12, level, available ? Pax::mint : dim);
+                continue;
+            }
+            int slot = key - Game::programKey;
+            int record = 0xc380 + slot * 4;
+            auto label = fmt::format("{} {}.0", g.itemName(g.m[record]), g.m[record + 1]);
+            int size = 13;
+            while (size > 10 && font.measure(size, label) > w - 5)
+                --size;
+            font.draw(dst, x + (w - font.measure(size, label)) / 2, y + 13, size, label, Pax::paper);
+            bool ice = g.combatSoftware(slot, false);
+            bool bug = g.m[record + 2];
+            int badges = ice && bug ? 81 : ice ? 37 : 42;
+            if (ice || bug)
+                panel.softwareBadges(g, dst, slot, y + 16, x + (w - badges) / 2 - (ice ? 0 : 39), true);
+            else
+                font.draw(dst, x + (w - font.measure(11, "AI")) / 2, y + 26, 11, "AI", Pax::brass);
+        }
+        if (pages > 1)
+        {
+            int key = Game::pageKey + (page + 1) % pages;
+            int y = sceneHeight - 34;
+            if (interactive)
+                panel.buttons.push_back({461, y, 45, 31, key});
+            Pax::rect(dst, 461, y, 45, 31, panel.listHover == key ? 0xff59472e : 0xff1a3030);
+            font.draw(dst, 468, y + 13, 13, "More", Pax::paper);
+            font.draw(dst, 475, y + 26, 12, fmt::format("{}/{}", page + 1, pages), Pax::brass);
+        }
+    }
+
     static void hud(const Game &g, const Surface &dst, Panels &panel)
     {
         if (g.inCombat())
@@ -239,6 +349,10 @@ struct Cyberspace
         panel.prepareText(g);
         panel.buttons.clear();
         bool window = g.m[0x51d5] == 2;
+        // The AI speaks before the first input poll. Keep the skill layout
+        // visible without taking clicks away from dialogue or an open menu.
+        if (g.fighting && g.m[0xfb00] < 0x80 && (g.page() || (window && !g.combatProgram())))
+            combatDeck(g, dst, panel, false);
         if (g.diskOpen() || (window && g.m[0x51d6] == 6 && g.m[0x51d7] == 32 && g.m[0x51da] == 16))
         {
             panel.drawList(g, dst);
@@ -304,7 +418,23 @@ struct Cyberspace
                 panel.spacePrompt(dst, 272, 222);
             return;
         }
-        if (!g.inCombat())
+        if (!g.programNotice.empty())
+            font.draw(dst, 498 - font.measure(16, g.programNotice), 25, 16, g.programNotice, Pax::brass);
+        if (g.inCombat())
+        {
+            combatDeck(g, dst, panel);
+            auto status = g.fighting ? "AI active" : "ICE active";
+            font.draw(dst, 21, 336, 17, g.combatCommand ? "Queued" : status, Pax::brass);
+            int y = 33;
+            for (const auto &line : g.probeReport)
+                if (!line.empty())
+                {
+                    Pax::rect(dst, 10, y, font.measure(15, line) + 10, 19, Pax::ink);
+                    font.draw(dst, 15, y + 15, 15, line, y == 33 ? Pax::brass : Pax::mint);
+                    y += 19;
+                }
+        }
+        else
         {
             auto arrow = [&](int x, int y, int dx, int dy, int key) {
                 panel.buttons.push_back({x - 17, y - 13, 34, 26, key});
@@ -319,36 +449,52 @@ struct Cyberspace
             arrow(31, 330, -1, 0, 'K');
             arrow(107, 330, 1, 0, ':');
         }
-        else
-        {
-            auto status = g.fighting ? "AI active" : "ICE active";
-            font.draw(dst, 21, 336, 17, g.combatCommand ? "Queued" : status, Pax::brass);
-        }
         button(142, 288, 117, 'I', "Software [I]", 10);
         button(265, 288, 117, 'S', "Skills [Z]", 8);
         button(142, 317, 117, 'R', "ROM");
         button(265, 317, 117, 'D', "Files");
         button(142, 346, 117, 'E', "Erase");
-        // The AI combat loop ignores the disconnect command.
         if (!g.fighting)
-            button(265, 346, 117, 'X', "Exit", 1);
+            button(265, 346, 117, 'X', "Jack Out [X]", 10);
 
         // North up. Each grid interval spans two flight steps (32 units).
         constexpr int range = 96;
         auto offset = [](int units) { return int(std::round(units * 38.0 / range)); };
+        FlightBounds bounds(g);
         Pax::rect(dst, 400, 288, 98, 84, 0xff102323);
+        int left = 449 + offset(bounds.west - east), right = 449 + offset(bounds.east - east);
+        int top = 330 - offset(bounds.north - north), bottom = 330 - offset(bounds.south - north);
+        for (int y = 288; y < 372; ++y)
+        {
+            auto row = dst.address<Color>(0, y);
+            for (int x = 400; x < 498; ++x)
+            {
+                int edge = std::min({x - left, right - x, y - top, bottom - y});
+                if (edge <= 0)
+                    row[x] = edge ? 0xff491820 : 0xffe96959;
+            }
+        }
         for (int x = -range; x <= range; x += 32)
             for (int z = -range; z <= range; z += 32)
             {
                 int u = 449 + offset(x), v = 330 - offset(z);
-                Pax::rect(dst, u - 1, v, 3, 1, 0xff395c59);
-                Pax::rect(dst, u, v - 1, 1, 3, 0xff395c59);
+                Color color = bounds.blocked(east + x, north + z) ? 0xff944044 : 0xff395c59;
+                Pax::rect(dst, u - 1, v, 3, 1, color);
+                Pax::rect(dst, u, v - 1, 1, 3, color);
             }
-        for (int i = 0; i < 38; ++i)
+        for (int i = 0; i < Game::siteCount; ++i)
         {
             int x = word(g, 0x831f + i * 2) - east, z = word(g, 0x836b + i * 2) - north;
-            if (std::abs(x) <= range && std::abs(z) <= range)
-                Pax::rect(dst, 447 + offset(x), 328 - offset(z), 5, 5, Pax::brass);
+            if (std::abs(x) > range || std::abs(z) > range)
+                continue;
+            int u = 447 + offset(x), v = 328 - offset(z);
+            if (g.visitedSites.contains(g.siteBlock(i)))
+            {
+                Pax::rect(dst, u, v, 5, 5, 0xff63cced);
+                Pax::rect(dst, u + 1, v + 1, 3, 3, Pax::ink);
+            }
+            else
+                Pax::rect(dst, u, v, 5, 5, Pax::brass);
         }
         Pax::rect(dst, 448, 327, 3, 7, Pax::mint);
         Pax::rect(dst, 446, 329, 7, 3, Pax::mint);

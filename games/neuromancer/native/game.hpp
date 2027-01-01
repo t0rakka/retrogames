@@ -35,6 +35,7 @@ struct Bulletin
     int id = -1;
 };
 using BoardHistory = std::set<unsigned>;
+using SiteHistory = std::set<unsigned>;
 using Note = std::array<std::string, 2>;
 using Notebook = std::vector<Note>;
 
@@ -45,6 +46,7 @@ struct Drive
     std::array<Bulletin::History, 4> history{};
     std::array<Notebook, 4> notebooks;
     std::array<BoardHistory, 4> boards;
+    std::array<SiteHistory, 4> sites;
     explicit Drive(fs::path directory = {}) : directory(directory)
     {
         for (int i = 0; i < 4; i++)
@@ -103,6 +105,7 @@ struct Drive
     {
         history[i].reset();
         boards[i].clear();
+        sites[i].clear();
         std::ifstream flags(historyFile(i), std::ios::binary);
         // Legacy files contain only PAX bits. Database record IDs follow on separate lines.
         std::string bits;
@@ -113,7 +116,13 @@ struct Drive
             history[i] = Bulletin::History(bits);
             unsigned id;
             while (flags >> id)
-                boards[i].insert(id);
+            {
+                // A zero record address marks a terminal visit. Older board
+                // records also prove that the player visited their database.
+                sites[i].insert(id >> 16);
+                if (id & 0xffff)
+                    boards[i].insert(id);
+            }
         }
     }
     std::string slotName(int i) const
@@ -159,11 +168,14 @@ struct Drive
         localNotes[slot] = !writeFile(notesFile(slot), data.data(), data.size());
         return !localNotes[slot];
     }
-    bool saveHistory(int i, Bulletin::History read, const BoardHistory &records)
+    bool saveHistory(int i, Bulletin::History read, const BoardHistory &records, const SiteHistory &visited)
     {
         history[i] = read;
         boards[i] = records;
+        sites[i] = visited;
         auto flags = read.to_string();
+        for (auto block : visited)
+            flags += '\n' + std::to_string(block << 16);
         for (auto id : records)
             flags += '\n' + std::to_string(id);
         localHistory[i] = !writeFile(historyFile(i), flags.data(), flags.size());
@@ -211,6 +223,11 @@ struct Game : Cpu
     Bulletin::History readMessages;
     Notebook notes;
     BoardHistory readBoards;
+    SiteHistory visitedSites;
+    // The flight map and the disk loader use the same site index. The
+    // database header's internal ID diverges from it after site 27.
+    static constexpr int siteCount = 38;
+    unsigned siteBlock(int i) const { return (unsigned(m[0xff00 + i]) << 8) | m[0xff28 + i]; }
     unsigned databaseBlock = 0;
     // The overlay filters its record pointers and displays ten at a time.
     // Key by disk block and original record address, independent of page and access level.
@@ -244,6 +261,7 @@ struct Game : Cpu
         readMessages = drive->history.at(slot);
         notes = drive->notebooks.at(slot);
         readBoards = drive->boards.at(slot);
+        visitedSites = drive->sites.at(slot);
     }
     void openBulletin(int index, bool news = false)
     {
@@ -259,7 +277,7 @@ struct Game : Cpu
     }
     void persistHistory()
     {
-        if (activeSlot >= 0 && !drive->saveHistory(activeSlot, readMessages, readBoards))
+        if (activeSlot >= 0 && !drive->saveHistory(activeSlot, readMessages, readBoards, visitedSites))
             message = "Read history saved in memory only";
     }
     int pendingReply = -1;
@@ -287,11 +305,28 @@ struct Game : Cpu
     std::array<Byte, 5120> arena{};
     unsigned ticks = 0;
     unsigned sequencerFrame = 0;
+    Byte chessVersion = 0;
+    int chessWinningRolls(int rank) const
+    {
+        // The tournament compares an eight-bit roll to an inclusive threshold.
+        // Morphy has no entry in the eight-player table.
+        if (rank == 8)
+            return chessVersion >= 4 ? 64 : 32;
+        return std::min(256, m[0x12b8 + rank] + 1 + (chessVersion >= 4 ? 64 : 0));
+    }
     bool emptyRom = false;
     bool fighting = false;
     bool returningFromNet = false;
     unsigned flatlineStart = 0;
-    Byte combatCommand = 0;
+    // Mouse-only command IDs, outside the game's ASCII keyboard range.
+    static constexpr int programKey = 0x80, skillKey = programKey + 32, pageKey = skillKey + 16, pageSize = 10;
+    Byte combatCommand = 0, quickKey = 0;
+    int quickPage = 0;
+    Byte debugOffset = 0, combatOffset = 0, eraseOffset = 0;
+    std::string_view programNotice;
+    unsigned noticeTick = 0;
+    std::array<std::string, 4> probeReport;
+    unsigned probeTick = 0;
     bool noHealthLoss = false;
     bool fast = true;
     std::array<std::array<Byte, 48>, 2> bands{};
@@ -385,9 +420,10 @@ struct Game : Cpu
             activeSlot = saved ? slot : -1;
             drive->history[slot] = readMessages;
             drive->boards[slot] = readBoards;
+            drive->sites[slot] = visitedSites;
             drive->notebooks[slot] = notes;
             bool notesSaved = saved && drive->saveNotes(slot, notes);
-            bool historySaved = saved && drive->saveHistory(slot, readMessages, readBoards);
+            bool historySaved = saved && drive->saveHistory(slot, readMessages, readBoards, visitedSites);
             message = !saved          ? "Saved in memory only"
                       : !notesSaved   ? "Notes saved in memory only"
                       : !historySaved ? "Read history saved in memory only"
@@ -471,7 +507,9 @@ struct Game : Cpu
     }
     bool cyberspace() const
     {
-        return !epilogue && m[0xc347] == 1 && m[0x7403] == 1 && indirect(0x6b) == 0x750e;
+        // Cryptology temporarily replaces the deck overlay with the skill editor.
+        return !epilogue && m[0xc347] == 1 && indirect(0x6b) == 0x750e &&
+               (m[0x7403] == 1 || m[0x7403] == 3);
     }
     bool iceActive() const
     {
@@ -479,6 +517,55 @@ struct Game : Cpu
         return m[0xfa0b] == 0 && m[0x1d29] == 0xad;
     }
     bool inCombat() const { return fighting || iceActive(); }
+    bool combatSoftware(int slot, bool ai) const
+    {
+        int id = m[0xc380 + slot * 4];
+        if (id > 28)
+            return false;
+        int action = m[0xff78 + id];
+        if (!ai)
+            return (action & 0x30) == 0x20 && (action & 15);
+        // The AI program handler at $1027 consumes only the matching program.
+        return action == 0x20 && ((id == 25 && m[0xfa15] == 9) ||   // BattleChess
+                                  (id == 27 && m[0xfa15] == 3) ||   // Hemlock
+                                  (id == 28 && m[0xfa15] == 11));   // Kuang Eleven
+    }
+    bool combatSkill(int skill) const
+    {
+        if (!fighting || m[0xc300 + skill] == 0xff)
+            return false;
+        int weakness = m[indirect(0x48) + 7];
+        switch (skill)
+        {
+        case 6: // Evasion cannot escape the final encounter.
+            return m[0xfa15] != 11;
+        case 10: // Psychoanalysis
+            return !m[0xfa11] && weakness != 0xff;
+        case 14: // Zen restores Constitution once per skill level.
+            return m[0xc14c] <= m[0xc30e] &&
+                   (m[0xc32e] + 256 * m[0xc32f] < m[0xc32b] + 256 * m[0xc32c]);
+        case 9:  // Logic
+        case 11: // Phenomenology
+        case 12: // Philosophy
+        case 13: // Sophistry
+            return (m[0xfa11] || weakness == skill) && m[0xc13e + skill] < 4;
+        default:
+            return false;
+        }
+    }
+    std::string_view itemName(int id) const
+    {
+        // The deck uses a zero-terminated name table at $b800.
+        auto names = std::string_view(reinterpret_cast<const char *>(m.data() + 0xb800), 768);
+        while (id--)
+        {
+            auto end = names.find('\0');
+            if (end == names.npos)
+                return {};
+            names.remove_prefix(end + 1);
+        }
+        return names.substr(0, names.find('\0'));
+    }
     bool combatProgram() const
     {
         return cyberspace() && inCombat() && m[0xfa08] && m[0x51d5] == 2 &&
@@ -524,6 +611,19 @@ struct Game : Cpu
     bool confirmingBoardMessage() const
     {
         return pc >= 0x124f && pc <= 0x1257 && boardEditor();
+    }
+    bool mindprobe() const
+    {
+        return databaseOpen() && m[0x1000] == 5 && m[0x12b7] == 0xa5 && m[0x12b8] == 0x40 &&
+               m[0x137a] == 0xa5 && m[0x137b] == 0x40;
+    }
+    bool editingMindprobe() const
+    {
+        return pc >= 0x12b7 && pc <= 0x12c4 && mindprobe();
+    }
+    bool confirmingMindprobe() const
+    {
+        return pc >= 0x137a && pc <= 0x1383 && mindprobe();
     }
     bool editingMessage() const { return pc >= 0x1199 && pc <= 0x119e && composing(); }
     bool confirmingNewGame() const { return newGameDialog() && pc >= 0x6931 && pc <= 0x6943; }
@@ -662,6 +762,10 @@ struct Game : Cpu
             return;
         if (cyberspace())
             returningFromNet = true;
+        if (!probeReport[0].empty() && (!cyberspace() || !inCombat() || ticks - probeTick >= 250))
+            probeReport = {};
+        if (!cyberspace() || ticks - noticeTick >= 90)
+            programNotice = {};
         bool slotsOpen = diskSlots();
         ++ticks;
         raster(22, 160);
@@ -703,6 +807,18 @@ struct Game : Cpu
                 m[0x10012] = line % 312;
                 switch (pc)
                 {
+                case 0x1940: // Program damage normally clamps HP without setting the win flag.
+                    if (fighting && cyberspace() && m[pc] == 0xb0 && m[0xfb00] < 0x80 &&
+                        (!(p & 1) || (!m[0xfa04] && !m[0xfa05])))
+                    {
+                        m[0xfb00] = 0xfe;
+                        carry(false); // Keep the original clamp and hit feedback.
+                    }
+                    break;
+                case 0xe26f: // Skill damage branches past victory on no borrow, including an exact hit.
+                    if (fighting && cyberspace() && m[pc] == 0xb0 && !m[0xfa04] && !m[0xfa05])
+                        carry(false);
+                    break;
                 case 0x1a21: // ICE and AI share this Constitution subtraction after shield damage.
                     if (noHealthLoss && cyberspace() && m[pc] == 0x38 && m[pc + 1] == 0xad &&
                         m[pc + 2] == 0x2e && m[pc + 3] == 0xc3)
@@ -727,11 +843,89 @@ struct Game : Cpu
                         continue;
                     }
                     break;
+                case 0x4354: // Supply the Skills selection to the normal AI battle loop.
+                    if (quickKey >= skillKey && cyberspace() && fighting)
+                    {
+                        int skill = quickKey - skillKey;
+                        quickKey = 0;
+                        if (combatSkill(skill))
+                        {
+                            m[0xc144] = skill;
+                            m[0xc145] = m[0xc300 + skill];
+                        }
+                        ret();
+                        continue;
+                    }
+                    break;
+                case 0x6958: // Return the chosen record to Software's normal dispatch routine.
+                    if (quickKey >= programKey && quickKey < skillKey && m[0x101 + s] == 0xc0 && m[0x102 + s] == 0x6e &&
+                        cyberspace() && inCombat())
+                    {
+                        m[0xc1c4] = 1;
+                        m[0xbf] = 0;
+                        a = nz(quickKey - programKey);
+                        x = 0;
+                        quickKey = 0;
+                        carry(false);
+                        ret();
+                        continue;
+                    }
+                    break;
                 case 0xe0ab: // Combat polls the action bar only between program executions.
+                    quickKey = 0;
                     if (combatCommand && cyberspace() && inCombat() && !m[0x6a])
                     {
-                        m[0x40] = combatCommand;
+                        if (combatCommand >= programKey)
+                        {
+                            quickKey = combatCommand;
+                            m[0x40] = quickKey >= skillKey ? 'S' : 'I';
+                        }
+                        else
+                            m[0x40] = combatCommand;
                         combatCommand = 0;
+                    }
+                    break;
+                case 0x4396: // Show short program notices without stopping for Space.
+                    if (fast && cyberspace() && m[0x51d5] == 2 && m[0x51d6] == 8 && m[0x51d7] == 27)
+                    {
+                        int caller = m[0x101 + s] | (m[0x102 + s] << 8);
+                        // Probe reveals successive fields according to the installed version.
+                        // Collect only the pages that the program actually produced.
+                        if (m[0xfa2b] == 12 && (caller == 0x112e || caller == 0x1161 ||
+                                                caller == 0x1196 || caller == 0x11d4))
+                        {
+                            int db = indirect(0x48);
+                            auto name = [&](int pos, int length) {
+                                std::string value(reinterpret_cast<const char *>(m.data() + db + pos), length);
+                                value = value.substr(0, value.find('\0'));
+                                value.resize(value.find_last_not_of(' ') + 1);
+                                return value;
+                            };
+                            if (caller == 0x112e)
+                            {
+                                probeReport = {};
+                                probeReport[0] = name(25, 16) + "   Lv " + std::to_string(m[db + 3] + 1);
+                            }
+                            else if (caller == 0x1161)
+                                probeReport[1] = "ICE strength   " + std::to_string(m[0xfa04] + 256 * m[0xfa05]);
+                            else if (caller == 0x1196)
+                                probeReport[2] = "AI   " + name(13, 11);
+                            else if (m[db + 13] != 'n')
+                                probeReport[3] = "AI strength   " + std::to_string(m[db + 8] + 256 * m[db + 9]);
+                            probeTick = ticks;
+                            ret();
+                            continue;
+                        }
+                        if (caller == 0x13f5 || caller == 0x14f7 || caller == 0x15de)
+                        {
+                            if (caller == 0x14f7)
+                                programNotice = m[0xfa2c] ? "EasyRider ON" : "EasyRider OFF";
+                            else
+                                programNotice = caller == 0x13f5 ? "Unable to run" : "No ICE";
+                            noticeTick = ticks;
+                            ret();
+                            continue;
+                        }
                     }
                     break;
                 case 0x4bdc: // Simulated Comlink delays
@@ -751,11 +945,14 @@ struct Game : Cpu
                     if (fast && cyberspace())
                     {
                         int caller = m[0x101 + s] | (m[0x102 + s] << 8);
-                        // Skip the bitmap fade on entering or leaving ICE, keeping
-                        // the full sequence for AI encounters and flatlining.
+                        // Native flight hides the portrait wipe and bitmap fade.
+                        // Preserve the AI dialogue and the flatline sequence.
                         int parent = m[0x103 + s] | (m[0x104 + s] << 8);
-                        bool fade = (caller == 0x1ccf || caller == 0x1cfa) &&
-                                    (parent == 0x1747 || parent == 0x1854) && !flatlineStart;
+                        bool victory = m[0xfb00] == 0xfe;
+                        bool fade = !flatlineStart &&
+                                    ((caller == 0x1c39 && parent == 0x1837 && victory) ||
+                                     ((caller == 0x1ccf || caller == 0x1cfa) &&
+                                      (parent == 0x1747 || parent == 0x1854 || (parent == 0x184e && victory))));
                         if (fade || caller == 0x5883 || caller == 0x588b || caller == 0x5893 ||
                             caller == 0x1bdf)
                         {
@@ -812,6 +1009,44 @@ struct Game : Cpu
                         }
                     }
                     break;
+                case 0x6996: // Start scanning the deck. More also comes here on wraparound.
+                case 0x6a88: // Page built, just before the picker reads input.
+                    if (m[0xc1c4] == 1 && m[0x6ad3] == 4)
+                    {
+                        int caller = m[0x101 + s] | (m[0x102 + s] << 8);
+                        bool debug = caller == 0x7621 && m[0x7403] == 3;
+                        bool combat = caller == 0x6ec0 && cyberspace() && inCombat();
+                        bool erase = caller == 0x6ee6;
+                        if (!debug && !combat && !erase)
+                            break;
+                        Byte &offset = erase ? eraseOffset : debug ? debugOffset : combatOffset;
+                        if (pc == 0x6a88)
+                        {
+                            // Count installed programs, not empty slots between them.
+                            offset = 0;
+                            for (int i = 0; i < m[0x6ad6] && i < 32 && m[0x6ad4]; ++i)
+                                offset += m[0xc380 + 4 * i] != 0xff;
+                        }
+                        else if (!m[0x6a3f] && offset)
+                        {
+                            // Erasing the only row on the last page leaves the previous page visible.
+                            int count = m[0x6ae0];
+                            if (erase && count && offset >= count)
+                                offset = (count - 1) / 4 * 4;
+                            if (!offset || offset >= count)
+                                break;
+                            int slot = 0;
+                            for (int skip = offset; skip && slot < 32; ++slot)
+                                skip -= m[0xc380 + 4 * slot] != 0xff;
+                            if (slot < 32)
+                            {
+                                m[0x6ad5] = slot;
+                                pc = 0x699b; // Rebuild the live selection table.
+                                continue;
+                            }
+                        }
+                    }
+                    break;
                 case 0x6f1e: // Implanting a spare would reset an existing skill to level one.
                     if (installedLevel(m[indirect(0x46)]))
                     {
@@ -847,6 +1082,7 @@ struct Game : Cpu
                         activeSlot = -1;
                         readMessages.reset();
                         readBoards.clear();
+                        visitedSites.clear();
                         notes.clear();
                         message.clear();
                     }
@@ -863,10 +1099,30 @@ struct Game : Cpu
                 case 0x4864: // Back from the selected action.
                     emptyRom = false;
                     break;
-                case 0x12d8: // WCC deck picker returned X = $ff for Cancel.
-                    if (databaseOpen() && x == 0xff && m[pc] == 0xe0 && m[pc + 1] == 0xff &&
-                        m[0x101 + s] == 0xc6 && m[0x102 + s] == 0x11 && m[0x11c4] == 0x20 &&
-                        m[0x11c5] == 0xc2 && m[0x11c6] == 0x12)
+                case 0x1225: // WCC result after the game's random roll in A.
+                    if (databaseOpen() && m[0x1000] == 3 && m[pc] == 0xe0 && m[pc + 1] == 2 &&
+                        m[0x1229] == 0xdd && m[0x122a] == 0xb8 && m[0x122b] == 0x12)
+                    {
+                        // Resume at the original win/loss messages, promotion and payout.
+                        pc = x <= 8 && a < chessWinningRolls(x) ? 0x1243 : 0x1230;
+                        continue;
+                    }
+                    break;
+                case 0x12d8: // WCC upload picker
+                case 0x12ed: // WCC compares the selected program ID with BattleChess.
+                    if (!databaseOpen() || m[0x101 + s] != 0xc6 || m[0x102 + s] != 0x11 ||
+                        m[0x11c4] != 0x20 || m[0x11c5] != 0xc2 || m[0x11c6] != 0x12)
+                        break;
+                    if (pc == 0x12ed)
+                    {
+                        // Accept the combat variant without changing its deck record.
+                        if ((a == 24 || a == 25) && m[pc] == 0xc9 && m[pc + 1] == 24)
+                        {
+                            chessVersion = m[indirect(0x46) + 1];
+                            a = 24;
+                        }
+                    }
+                    else if (x == 0xff && m[pc] == 0xe0 && m[pc + 1] == 0xff)
                     {
                         // Close the picker and resume the menu without reporting an invalid upload.
                         popWord();
@@ -911,6 +1167,10 @@ struct Game : Cpu
                         pc = 0x8033;
                         continue;
                     }
+                    break;
+                case 0x77eb: // Shared welcome screen after Comlink or cyberspace entry.
+                    if (databaseOpen() && databaseBlock && visitedSites.insert(databaseBlock).second)
+                        persistHistory();
                     break;
                 case 0x7d77: // Comlink opens the filtered message index in A.
                     if (databaseOpen() && m[pc] == 0x48 && m[pc + 1] == 0x20)

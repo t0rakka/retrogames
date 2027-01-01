@@ -22,7 +22,7 @@ struct Pax
     }
     static bool typing(const Game &g)
     {
-        return g.editingLine() || g.editingMessage() || g.editingBoardMessage();
+        return g.editingLine() || g.editingMessage() || g.editingBoardMessage() || g.editingMindprobe();
     }
     static bool confirming(const Game &g)
     {
@@ -218,6 +218,8 @@ struct Pax
             rect(dst, x, 340, w, 30, hot ? 0xff405d53 : 0xff254749);
             int left = x + (w - font.measure(16, label)) / 2;
             font.draw(dst, left, 361, 16, label, hot ? paper : mint);
+            if (label == "BACK")
+                return;
             size_t offset = key == 'X' ? 1 : 0;
             left += font.measure(16, label.substr(0, offset));
             font.draw(dst, left, 361, 16, label.substr(offset, key ? 1 : 2), brass);
@@ -231,7 +233,10 @@ struct Pax
             center(362, 16, "Space or click to continue", brass);
         else if (leave)
         {
-            button(exitButton);
+            auto back = exitButton;
+            if (heading == "Bulletin Board")
+                back.label = "BACK";
+            button(back);
             if (more)
                 button(moreButton);
         }

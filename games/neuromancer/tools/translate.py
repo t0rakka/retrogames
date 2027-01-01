@@ -107,7 +107,7 @@ def translate(base, data, entries, external):
                 leaders.add(addr)
             if op in (64, 76, 96, 108):
                 break
-    leaders.update(hooks | {0x545C, 0x17D4, 0x18DB, 0x1BE8, 0x1C92})
+    leaders.update(hooks | {0x545C, 0x17D4, 0x18DB, 0x1940, 0x1BE8, 0x1C92, 0xE26F})
     result = []
     used = set()
     for start in sorted(ops):

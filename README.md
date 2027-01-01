@@ -11,7 +11,7 @@ Install **Mango** and **Zippy** once per workstation.
    `MANGO_BUILD_TOOLS=ON` and `MANGO_INSTALL=ON`. Native games use the Mango
    libraries. Add Mango's `bin` directory to PATH so HBS packages can use
    `mango-compress` and `mango-decompress`.
-2. Install **Zippy** with Python 3.9 or newer to fetch and manage game assets.
+2. Install **Zippy 0.3.0 or newer** with Python 3.9 or newer to fetch and manage game assets.
    With sibling checkouts, run the command below from the Retro Games root.
    Open a new terminal before checking PATH.
 
@@ -34,7 +34,12 @@ Substitute your mount path or Windows UNC path. For a single game use
 `zippy pull --game dallas-quest`. For offline setup with an HBS package,
 use `zippy restore ../retrogames-data.hbs` instead. See the Zippy README
 for Mango tool requirements, staging, backup and recovery.
-Existing checkouts keep their local `.zippy/` settings.
+Existing checkouts keep their local `.zippy/` settings. Pull learns the
+registered folders from the NAS. To register a new game's assets, run
+`zippy add games/<name>/data/` from the repository root, review
+`zippy status`, then run `zippy push --game <name>`. Only staged files
+are uploaded. Removing the registered directory with `zippy rm` retires
+all its tracked files on the next push.
 
 ## Building games
 

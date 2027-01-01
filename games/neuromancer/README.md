@@ -80,6 +80,32 @@ keys and Enter. Space advances speech and leaves reply selection to you.
 Use X to leave a shop. Enter, Space or a click returns from the final screen
 to the title menu.
 
+On the radar, solid yellow squares mark unvisited sites. A square turns
+hollow blue when you reach the database welcome screen through cyberspace
+or Comlink. Visits are stored per slot in the same `.pax` file as read
+history. Older saves can recover visits to sites with read board posts.
+
+Red shading on the cyberspace grid and radar marks areas beyond your
+current flight limits. EasyRider removes the shading while it lets you
+cross zone boundaries. Click **Jack Out** or press **X** to disconnect during
+flight or ICE combat.
+
+World Chess accepts both BattleChess variants. Full members can advance
+through eight tournament ranks and choose **5. Challenge Morphy**.
+BattleChess 4.0 adds 25 percentage points to tournament win chances, capped
+at 100%. Against Morphy the chances are 25% with 4.0 and 12.5% with 2.0.
+
+In combat, click a button just above the lower panel to run a program or use
+a skill. ICE fights show ICE software. AI fights list learned combat skills
+from the opening dialogue onward. Press Space to advance the dialogue.
+Dimmed skills are unavailable. More attacks become available after you
+breach the AI's weakness. Special programs appear for matching opponents.
+Up to ten actions fit in two rows. **More** cycles through additional pages.
+The **ICE** and **BUG** badges match the software list. Click during a shot
+to queue the next program. The latest click wins. Probe displays its report
+in the upper left without pausing for Space. **I** opens the full deck.
+Combat and Debug remember their list positions separately.
+
 Click the meter or press **M** in a room to cycle between credits,
 constitution, time and date. **I** opens Inventory. Click a numbered row
 and then an action, or use the highlighted keys. Use **X** to go back.
@@ -91,6 +117,9 @@ Use Space or a click to continue reading. Enter confirms the recipient.
 Press F4 or click Finish, then choose Yes to send or No to discard.
 The Y and N keys also work.
 X leaves a menu and M shows more entries where available.
+
+At the Psychologist, select **Activate mindprobe** and type your thoughts.
+Enter starts a new line. Press F4 or click Finish, then choose Yes or No.
 
 Press **Tab** to open the notepad during play. The game and Comlink billing
 pause while it is open. Right-click a word in a message, or select **Pick words**

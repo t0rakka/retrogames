@@ -186,7 +186,7 @@ struct Video
             // The tournament writes its progress before waiting for the result.
             bool playing = (g.pc == 0x4be1 || g.pc == 0x4be3) && g.y == 120 &&
                            g.m[0x102 + g.s] == 0x1e && g.m[0x103 + g.s] == 0x12;
-            if (g.menu() || g.page() || Pax::typing(g) || g.confirmingBoardMessage() || playing ||
+            if (g.menu() || g.page() || Pax::typing(g) || g.confirmingBoardMessage() || g.confirmingMindprobe() || playing ||
                 Panels::sequencing(g))
             {
                 panels.render(g, target, {});
